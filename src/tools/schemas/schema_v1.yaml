@@ -1,6 +1,6 @@
 schema_version: 1
 format: Crockford Base32 with CRC-16-CCITT
-total_bits_min: 241
+total_bits_min: 242
 base32_length_min: 49
 max_allowed_characters: 60
 limits:
@@ -196,6 +196,12 @@ fields:
   unit: deciscale
   display_unit: x
   divisor: 10
+- name: tooSlowInExitMsg
+  member: tooSlowInExitMsg
+  category: Speed
+  cpp_type: bool
+  encoding: bits
+  bits: 1
 - name: detectorTimeout
   member: detectorTimeout
   category: Other
