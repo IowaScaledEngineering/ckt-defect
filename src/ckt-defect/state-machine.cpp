@@ -186,7 +186,7 @@ void DetectorStateMachine::enqueueMessageInternal(const std::string& spokenMsg, 
 	ParserObject* obj = new ParserObject();
 	
 	// Spoken message processing
-	transformMessage(spokenMsg, obj->msg, *cfg, *data, trackNum, true);
+	transformMessage(spokenMsg, obj->msg, *cfg, *data, trackNum, true, msgs);
 	toLowercase(obj->msg);  // lowercase before parsing
 
 	// Save pre-transformed spoken message for RPT playback
@@ -196,7 +196,7 @@ void DetectorStateMachine::enqueueMessageInternal(const std::string& spokenMsg, 
 	// Conditional display message processing
 	if (dispMsg != nullptr)
 	{
-		transformMessage(*dispMsg, obj->displayMsg, *cfg, *data, trackNum, false);
+		transformMessage(*dispMsg, obj->displayMsg, *cfg, *data, trackNum, false, msgs);
 		data->lastDisplayMsg = obj->displayMsg;
 	}
 	else
@@ -236,6 +236,7 @@ void DetectorStateMachine::update()
 			// Cleanup
 			data->defects.clear();
 			defectCount = 0;
+			data->tooSlow = false;
 			transitionTo(DetectorState::IDLE);
 			break;
 
@@ -309,7 +310,15 @@ void DetectorStateMachine::update()
 				}
 				else
 				{
-					transitionTo(DetectorState::TOO_SLOW_QUEUE);
+					if(cfg->tooSlowInExitMsg)
+					{
+						data->tooSlow = true;
+						transitionTo(DetectorState::ENTRANCE_QUEUE);
+					}
+					else
+					{
+						transitionTo(DetectorState::TOO_SLOW_QUEUE);
+					}
 				}
 			}
 			else if(!data->axleDetect && !data->irDetect)
@@ -409,7 +418,7 @@ void DetectorStateMachine::update()
 						if(defectCount <= cfg->maxDefects)
 						{
 							// Create and store detail message for listing later
-							transformMessage(msgs->defects[i].detailMsg, temporaryMsg, *cfg, *data, trackNum, true);
+							transformMessage(msgs->defects[i].detailMsg, temporaryMsg, *cfg, *data, trackNum, true, msgs);
 							data->defects.push_back(temporaryMsg);
 						}
 						else if(defectCount == cfg->maxDefects + 1)
@@ -434,7 +443,15 @@ void DetectorStateMachine::update()
 			}
 			else
 			{
-				transitionTo(DetectorState::TOO_SLOW_QUEUE);
+				if(cfg->tooSlowInExitMsg)
+				{
+					data->tooSlow = true;
+					transitionTo(DetectorState::EXIT_QUEUE);
+				}
+				else
+				{
+					transitionTo(DetectorState::TOO_SLOW_QUEUE);
+				}
 			}
 			break;
 			

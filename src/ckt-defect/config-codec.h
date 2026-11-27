@@ -26,8 +26,8 @@ static_assert((PTT_DELAY_MAX / 100) < (1 << 5), "PTT_DELAY_MAX exceeds allocated
 static_assert((MIN_AXLE_TIME_MAX / 100) < (1 << 8), "MIN_AXLE_TIME_MAX exceeds allocated 8 bits!");
 static_assert(MILEPOST_MAX < (1 << 14), "MILEPOST_MAX exceeds allocated 14 bits!");
 
-// Total minimum bit footprint: 241 bits
-static_assert(241 <= 300, "Configuration code exceeds 60-character (300-bit) LCD limit!");
+// Total minimum bit footprint: 242 bits
+static_assert(242 <= 300, "Configuration code exceeds 60-character (300-bit) LCD limit!");
 
 namespace config_codec {
 
@@ -137,6 +137,7 @@ inline std::string getConfigurationString(const DetectorConfiguration* cfg) {
     bw.write(cfg->speedTypeEnter, 1);
     bw.write(cfg->minSpeed, 6);
     bw.write(cfg->speedScale, 10);
+    bw.write(cfg->tooSlowInExitMsg, 1);
     bw.write(cfg->detectorTimeout, 5);
     bw.write(cfg->summaryDisplayTime, 6);
     bw.write(cfg->msgRepeatTimeout, 6);

@@ -171,5 +171,179 @@ int main() {
 
 	if (wordTestFailed > 0) failed++;
 
+	std::cout << "\n========================================" << std::endl;
+	std::cout << "RUNNING TOO SLOW IN EXIT MSG TESTS      " << std::endl;
+	std::cout << "========================================" << std::endl;
+
+	int tooSlowPassed = 0;
+	int tooSlowFailed = 0;
+
+	auto assertTooSlow = [&](bool condition, const std::string& desc, const std::string& actual, const std::string& expected) {
+		std::cout << desc << " -> ";
+		if (condition) {
+			std::cout << ANSI_GREEN << "PASS" << ANSI_RESET << "\n";
+			tooSlowPassed++;
+		} else {
+			std::cout << ANSI_RED << "FAIL" << ANSI_RESET << "\n";
+			std::cout << "  Expected: \"" << expected << "\"\n";
+			std::cout << "  Actual  : \"" << actual << "\"\n";
+			tooSlowFailed++;
+		}
+	};
+
+	MessageBundle bundle;
+	bundle.tooSlowMsg = "train 2 slow";
+	bundle.tooSlowDisplayMsg = "TRAIN TOO SLOW";
+
+	DataBundle testData{};
+	testData.speed = 45;
+	testData.tooSlow = false;
+
+	// 1. Normal speed tests (data.tooSlow = false)
+	{
+		std::string out;
+		transformMessage("#tooslow[train speed #speed]", out, cfg, testData, 0, true, &bundle);
+		assertTooSlow(out == "train speed 4 5", "#tooslow fallback voice", out, "train speed 4 5");
+
+		transformMessage("#tooslow[train speed #speed]", out, cfg, testData, 0, false, &bundle);
+		assertTooSlow(out == "train speed 45", "#tooslow fallback display", out, "train speed 45");
+
+		transformMessage("#tooslow[NO DEFECTS]", out, cfg, testData, 0, false, &bundle);
+		assertTooSlow(out == "NO DEFECTS", "#tooslow fallback display NO DEFECTS", out, "NO DEFECTS");
+
+		transformMessage("#tooslow", out, cfg, testData, 0, true, &bundle);
+		assertTooSlow(out.empty(), "#tooslow without fallback returns empty when not slow", out, "");
+	}
+
+	// 2. Too slow tests (data.tooSlow = true)
+	{
+		testData.tooSlow = true;
+		std::string out;
+		transformMessage("#tooslow[train speed #speed]", out, cfg, testData, 0, true, &bundle);
+		assertTooSlow(out == "train 2 slow", "#tooslow voice when slow", out, "train 2 slow");
+
+		transformMessage("#tooslow", out, cfg, testData, 0, true, &bundle);
+		assertTooSlow(out == "train 2 slow", "#tooslow voice without brackets when slow", out, "train 2 slow");
+
+		transformMessage("#tooslow[NO DEFECTS]", out, cfg, testData, 0, false, &bundle);
+		assertTooSlow(out == "TRAIN TOO SLOW", "#tooslow display when slow", out, "TRAIN TOO SLOW");
+
+		// Custom too slow messages
+		bundle.tooSlowMsg = "caution slow speed";
+		bundle.tooSlowDisplayMsg = "SLOW SPEED";
+		transformMessage("#tooslow[train speed #speed]", out, cfg, testData, 0, true, &bundle);
+		assertTooSlow(out == "caution slow speed", "custom tooSlowMsg", out, "caution slow speed");
+
+		transformMessage("#tooslow[NO DEFECTS]", out, cfg, testData, 0, false, &bundle);
+		assertTooSlow(out == "SLOW SPEED", "custom tooSlowDisplayMsg", out, "SLOW SPEED");
+	}
+
+	// 3. Default messages generation tests
+	{
+		DetectorConfiguration defaultCfg{};
+		defaultCfg.speedEnable = true;
+		defaultCfg.axleEnable = true;
+		defaultCfg.trackNameEnable = true;
+		defaultCfg.trackName[0] = "Main 1";
+
+		// A: tooSlowInExitMsg = false
+		defaultCfg.tooSlowInExitMsg = false;
+		MessageBundle msgsFalse;
+		setDefaultMessages(msgsFalse, defaultCfg);
+
+		assertTooSlow(msgsFalse.exitCleanMsg.find("train speed #speed") != std::string::npos,
+		              "exitCleanMsg has train speed #speed when tooSlowInExitMsg=false", msgsFalse.exitCleanMsg, "contains train speed #speed");
+		assertTooSlow(msgsFalse.exitCleanMsg.find("#tooslow") == std::string::npos,
+		              "exitCleanMsg has no #tooslow when tooSlowInExitMsg=false", msgsFalse.exitCleanMsg, "no #tooslow");
+		assertTooSlow(msgsFalse.exitCleanDisplayMsg.find("\\NO DEFECTS\\") != std::string::npos,
+		              "exitCleanDisplayMsg has \\NO DEFECTS\\ when tooSlowInExitMsg=false", msgsFalse.exitCleanDisplayMsg, "contains \\NO DEFECTS\\");
+		assertTooSlow(msgsFalse.exitCleanDisplayMsg.find("#tooslow") == std::string::npos,
+		              "exitCleanDisplayMsg has no #tooslow when tooSlowInExitMsg=false", msgsFalse.exitCleanDisplayMsg, "no #tooslow");
+		assertTooSlow(msgsFalse.tooSlowMsg.find("Equipment Defect Detector") != std::string::npos,
+		              "tooSlowMsg has full header when tooSlowInExitMsg=false", msgsFalse.tooSlowMsg, "contains Equipment Defect Detector");
+
+		// B: tooSlowInExitMsg = true
+		defaultCfg.tooSlowInExitMsg = true;
+		MessageBundle msgsTrue;
+		setDefaultMessages(msgsTrue, defaultCfg);
+
+		assertTooSlow(msgsTrue.exitCleanMsg.find("#tooslow[train speed #speed]") != std::string::npos,
+		              "exitCleanMsg has #tooslow[train speed #speed] when tooSlowInExitMsg=true", msgsTrue.exitCleanMsg, "contains #tooslow[train speed #speed]");
+		assertTooSlow(msgsTrue.exitCleanDisplayMsg.find("#tooslow[NO DEFECTS]") != std::string::npos,
+		              "exitCleanDisplayMsg has #tooslow[NO DEFECTS] when tooSlowInExitMsg=true", msgsTrue.exitCleanDisplayMsg, "contains #tooslow[NO DEFECTS]");
+		assertTooSlow(msgsTrue.exitDefectDisplayMsg.find("#tooslow[DEFECT DETECTED!]") != std::string::npos,
+		              "exitDefectDisplayMsg has #tooslow[DEFECT DETECTED!] when tooSlowInExitMsg=true", msgsTrue.exitDefectDisplayMsg, "contains #tooslow[DEFECT DETECTED!]");
+		assertTooSlow(msgsTrue.tooSlowMsg == "train 2 slow",
+		              "tooSlowMsg is compact when tooSlowInExitMsg=true", msgsTrue.tooSlowMsg, "train 2 slow");
+		assertTooSlow(msgsTrue.tooSlowDisplayMsg == "TRAIN TOO SLOW",
+		              "tooSlowDisplayMsg is compact when tooSlowInExitMsg=true", msgsTrue.tooSlowDisplayMsg, "TRAIN TOO SLOW");
+
+		// Full transform of exitCleanMsg and exitCleanDisplayMsg:
+		DataBundle runData{};
+		runData.totalAxles = 100;
+		runData.speed = 50;
+
+		// When normal speed:
+		runData.tooSlow = false;
+		std::string spokenOut, displayOut;
+		transformMessage(msgsTrue.exitCleanMsg, spokenOut, defaultCfg, runData, 0, true, &msgsTrue);
+		transformMessage(msgsTrue.exitCleanDisplayMsg, displayOut, defaultCfg, runData, 0, false, &msgsTrue);
+		assertTooSlow(spokenOut.find("train speed 5 0") != std::string::npos,
+		              "spoken exitCleanMsg expands speed when normal", spokenOut, "contains train speed 5 0");
+		assertTooSlow(displayOut.find("NO DEFECTS") != std::string::npos,
+		              "display exitCleanDisplayMsg expands NO DEFECTS when normal", displayOut, "contains NO DEFECTS");
+
+		// When too slow:
+		runData.tooSlow = true;
+		transformMessage(msgsTrue.exitCleanMsg, spokenOut, defaultCfg, runData, 0, true, &msgsTrue);
+		transformMessage(msgsTrue.exitCleanDisplayMsg, displayOut, defaultCfg, runData, 0, false, &msgsTrue);
+		assertTooSlow(spokenOut.find("train 2 slow") != std::string::npos,
+		              "spoken exitCleanMsg expands train 2 slow when slow", spokenOut, "contains train 2 slow");
+		assertTooSlow(spokenOut.find("speed") == std::string::npos,
+		              "spoken exitCleanMsg omits speed when slow", spokenOut, "no speed");
+		assertTooSlow(displayOut.find("TRAIN TOO SLOW") != std::string::npos,
+		              "display exitCleanDisplayMsg expands TRAIN TOO SLOW when slow", displayOut, "contains TRAIN TOO SLOW");
+		assertTooSlow(displayOut.find("NO DEFECTS") == std::string::npos,
+		              "display exitCleanDisplayMsg omits NO DEFECTS when slow", displayOut, "no NO DEFECTS");
+
+		// C: speedEnable = false with tooSlowInExitMsg = true adds #tooslow without speed reporting
+		defaultCfg.speedEnable = false;
+		defaultCfg.tooSlowInExitMsg = true;
+		MessageBundle msgsNoSpeedSlowEn;
+		setDefaultMessages(msgsNoSpeedSlowEn, defaultCfg);
+		assertTooSlow(msgsNoSpeedSlowEn.exitCleanMsg.find("#tooslow") != std::string::npos,
+		              "exitCleanMsg has #tooslow when speedEnable=false and tooSlowInExitMsg=true", msgsNoSpeedSlowEn.exitCleanMsg, "contains #tooslow");
+		assertTooSlow(msgsNoSpeedSlowEn.exitCleanMsg.find("speed") == std::string::npos,
+		              "exitCleanMsg has no speed when speedEnable=false and tooSlowInExitMsg=true", msgsNoSpeedSlowEn.exitCleanMsg, "no speed");
+
+		// When normal speed and speedEnable = false: #tooslow expands to empty
+		runData.tooSlow = false;
+		transformMessage(msgsNoSpeedSlowEn.exitCleanMsg, spokenOut, defaultCfg, runData, 0, true, &msgsNoSpeedSlowEn);
+		assertTooSlow(spokenOut.find("train 2 slow") == std::string::npos && spokenOut.find("speed") == std::string::npos,
+		              "spoken exitCleanMsg omits both slow and speed when normal", spokenOut, "no slow or speed");
+
+		// When too slow and speedEnable = false: #tooslow expands to too slow message without speed
+		runData.tooSlow = true;
+		transformMessage(msgsNoSpeedSlowEn.exitCleanMsg, spokenOut, defaultCfg, runData, 0, true, &msgsNoSpeedSlowEn);
+		assertTooSlow(spokenOut.find("train 2 slow") != std::string::npos && spokenOut.find("speed") == std::string::npos,
+		              "spoken exitCleanMsg expands train 2 slow without speed", spokenOut, "contains train 2 slow, no speed");
+
+		// D: speedEnable = false and tooSlowInExitMsg = false has neither speed nor #tooslow
+		defaultCfg.tooSlowInExitMsg = false;
+		MessageBundle msgsNoSpeedNoSlow;
+		setDefaultMessages(msgsNoSpeedNoSlow, defaultCfg);
+		assertTooSlow(msgsNoSpeedNoSlow.exitCleanMsg.find("#tooslow") == std::string::npos,
+		              "exitCleanMsg has no #tooslow when speedEnable=false and tooSlowInExitMsg=false", msgsNoSpeedNoSlow.exitCleanMsg, "no #tooslow");
+		assertTooSlow(msgsNoSpeedNoSlow.exitCleanMsg.find("speed") == std::string::npos,
+		              "exitCleanMsg has no speed when speedEnable=false and tooSlowInExitMsg=false", msgsNoSpeedNoSlow.exitCleanMsg, "no speed");
+	}
+
+	std::cout << "\nToo Slow In Exit Msg Test Summary: "
+	          << (tooSlowFailed == 0 ? ANSI_GREEN : ANSI_RED)
+	          << tooSlowPassed << " passed, " << tooSlowFailed << " failed."
+	          << ANSI_RESET << std::endl;
+
+	if (tooSlowFailed > 0) failed++;
+
 	return (failed == 0) ? 0 : 1;
 }

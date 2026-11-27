@@ -576,6 +576,30 @@ void testMaxDefectsConfig()
 	}
 }
 
+void testTooSlowInExitMsgConfig()
+{
+	std::cout << "Running testTooSlowInExitMsgConfig...\n";
+
+	// tooSlowInExitMsg is configured only via menus and not allowed in config.txt
+	{
+		DetectorConfiguration cfg;
+		MessageBundle msgs;
+		std::string config = "tooSlowInExitMsg = on\n";
+		ConfigFileResult res = parseConfigurationString(config, cfg, msgs);
+		TEST_ASSERT(!res.success, "tooSlowInExitMsg should fail in config.txt");
+		TEST_ASSERT(res.errorTitle == "Unknown Key", "Title is Unknown Key");
+	}
+
+	{
+		DetectorConfiguration cfg;
+		MessageBundle msgs;
+		std::string config = "tooSlowReport = on\n";
+		ConfigFileResult res = parseConfigurationString(config, cfg, msgs);
+		TEST_ASSERT(!res.success, "tooSlowReport should fail in config.txt");
+		TEST_ASSERT(res.errorTitle == "Unknown Key", "Title is Unknown Key");
+	}
+}
+
 int main()
 {
 	std::cout << "========================================\n";
@@ -599,6 +623,7 @@ int main()
 	testUtf8BomHandling();
 	testIntegrityEnableConfig();
 	testMaxDefectsConfig();
+	testTooSlowInExitMsgConfig();
 	testDocConfigFile();
 
 	std::cout << "========================================\n";

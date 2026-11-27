@@ -38,6 +38,7 @@ struct DataBundle {
 	std::string lastSpokenMsg;
 	unsigned long lastSpokenMsgTime = 0;
 	std::string lastDisplayMsg;
+	bool tooSlow = false;
 
 	//  Inter-state machine communication
 	bool irDetect = false;

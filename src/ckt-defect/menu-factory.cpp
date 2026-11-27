@@ -293,6 +293,14 @@ std::shared_ptr<Menu> createAppMenu(DetectorConfiguration &cfg, DisplayLcd *lcd,
 		true,
 		[&cfg]() { saveConfiguration(&cfg); }
 	);
+	auto menuTooSlowInExitMsg = std::make_shared<MenuBoolSelector>(
+		"Too Slow Report",
+		&cfg.tooSlowInExitMsg,
+		false,
+		"Exit Summary", "EXIT",
+		"Standalone", "STND",
+		[&cfg, &trackMessages]() { saveConfiguration(&cfg); updateMessages(trackMessages, cfg); }
+	);
 
 	// Direction
 	auto menuDirectionConfig = std::make_shared<MenuListSelector>("Direction");
@@ -849,6 +857,7 @@ std::shared_ptr<Menu> createAppMenu(DetectorConfiguration &cfg, DisplayLcd *lcd,
 	menuSpeedConfig->addChild(menuSpeedScale);
 	menuSpeedConfig->addChild(menuSpeedType);
 	menuSpeedConfig->addChild(menuMinSpeed);
+	menuSpeedConfig->addChild(menuTooSlowInExitMsg);
 
 	mainSel->addChild(menuDirectionConfig);
 	menuDirectionConfig->addChild(menuDirectionName1);

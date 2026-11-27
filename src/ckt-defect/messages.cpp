@@ -145,9 +145,13 @@ static void formatStringField(std::string& dest, const std::string& src, int32_t
 }
 
 
-void transformMessage(const std::string& inputMessage, std::string& outputMessage, const DetectorConfiguration& cfg, const DataBundle& data, uint8_t trackNum, bool breakDigits)
+void transformMessage(const std::string& inputMessage, std::string& outputMessage, const DetectorConfiguration& cfg, const DataBundle& data, uint8_t trackNum, bool breakDigits, const MessageBundle* msgs, int depth)
 {
 	outputMessage.clear();
+	if (depth > 5)
+	{
+		return;
+	}
 	outputMessage.reserve(inputMessage.length() * (breakDigits ? 2 : 1));
 
 	size_t i = 0;
@@ -385,6 +389,39 @@ void transformMessage(const std::string& inputMessage, std::string& outputMessag
 				i = tokenEnd;
 				continue;
 			}
+			else if ("#tooslow" == baseToken)
+			{
+				std::string fallbackText = "";
+				if (tokenEnd < inputMessage.length() && inputMessage[tokenEnd] == '[')
+				{
+					size_t closeBracket = inputMessage.find(']', tokenEnd + 1);
+					if (closeBracket != std::string::npos)
+					{
+						fallbackText = inputMessage.substr(tokenEnd + 1, closeBracket - (tokenEnd + 1));
+						tokenEnd = closeBracket + 1; // Step past ']'
+					}
+				}
+
+				if (data.tooSlow)
+				{
+					std::string rawTooSlow = breakDigits ? (msgs != nullptr && !msgs->tooSlowMsg.empty() ? msgs->tooSlowMsg : "train 2 slow")
+					                                     : (msgs != nullptr && !msgs->tooSlowDisplayMsg.empty() ? msgs->tooSlowDisplayMsg : "TRAIN TOO SLOW");
+					std::string evaluatedTooSlow;
+					transformMessage(rawTooSlow, evaluatedTooSlow, cfg, data, trackNum, breakDigits, msgs, depth + 1);
+					outputMessage += evaluatedTooSlow;
+				}
+				else
+				{
+					if (!fallbackText.empty())
+					{
+						std::string evaluatedFallback;
+						transformMessage(fallbackText, evaluatedFallback, cfg, data, trackNum, breakDigits, msgs, depth + 1);
+						outputMessage += evaluatedFallback;
+					}
+				}
+				i = tokenEnd;
+				continue;
+			}
 		}
 
 		// 3. Fallback: Print normal characters verbatim
@@ -561,7 +598,18 @@ void setDefaultMessages(MessageBundle& trackMessages, const DetectorConfiguratio
 
 	if(cfg.speedEnable)
 	{
-		tmpMessage += " train speed #speed";
+		if(cfg.tooSlowInExitMsg)
+		{
+			tmpMessage += " #tooslow[train speed #speed]";
+		}
+		else
+		{
+			tmpMessage += " train speed #speed";
+		}
+	}
+	else if(cfg.tooSlowInExitMsg)
+	{
+		tmpMessage += " #tooslow";
 	}
 
 	if(cfg.temperatureEnable)
@@ -593,12 +641,26 @@ void setDefaultMessages(MessageBundle& trackMessages, const DetectorConfiguratio
 	else
 	{
 		trackMessages.exitCleanMsg = tmpEntranceMessage + " no defects repeat no defects" + tmpMessage + " detector out";
-		trackMessages.exitCleanDisplayMsg = tmpTrack + "\\NO DEFECTS\\" + tmpDispMessage;
+		if(cfg.tooSlowInExitMsg)
+		{
+			trackMessages.exitCleanDisplayMsg = tmpTrack + "\\#tooslow[NO DEFECTS]\\" + tmpDispMessage;
+		}
+		else
+		{
+			trackMessages.exitCleanDisplayMsg = tmpTrack + "\\NO DEFECTS\\" + tmpDispMessage;
+		}
 	}
 
 	// Defect Exit Message
 	trackMessages.exitDefectMsg = tmpEntranceMessage + " you have a defect #defectlist" + tmpMessage + " detector out";
-	trackMessages.exitDefectDisplayMsg = tmpTrack + "\\DEFECT DETECTED!\\" + tmpDispMessage;
+	if(cfg.tooSlowInExitMsg)
+	{
+		trackMessages.exitDefectDisplayMsg = tmpTrack + "\\#tooslow[DEFECT DETECTED!]\\" + tmpDispMessage;
+	}
+	else
+	{
+		trackMessages.exitDefectDisplayMsg = tmpTrack + "\\DEFECT DETECTED!\\" + tmpDispMessage;
+	}
 
 	// Detector Integrity Message
 	trackMessages.integrityMsg = tmpEntranceMessage + " integrity failure";
@@ -610,8 +672,16 @@ void setDefaultMessages(MessageBundle& trackMessages, const DetectorConfiguratio
 	trackMessages.minAxleDisplayMsg = tmpTrack + "\\INTEGRITY FAILURE\\" + tmpDispMessage;
 
 	// Too Slow Message
-	trackMessages.tooSlowMsg = tmpEntranceMessage + " train 2 slow";
-	trackMessages.tooSlowDisplayMsg = tmpTrack + "\\TRAIN TOO SLOW\\" + tmpDispMessage;
+	if(cfg.tooSlowInExitMsg)
+	{
+		trackMessages.tooSlowMsg = "train 2 slow";
+		trackMessages.tooSlowDisplayMsg = "TRAIN TOO SLOW";
+	}
+	else
+	{
+		trackMessages.tooSlowMsg = tmpEntranceMessage + " train 2 slow";
+		trackMessages.tooSlowDisplayMsg = tmpTrack + "\\TRAIN TOO SLOW\\" + tmpDispMessage;
+	}
 
 	// Detector Blocked Message
 	trackMessages.detectorBlockedMsg = tmpEntranceMessage + " detector blocked";
@@ -634,11 +704,11 @@ static void insertUniqueSorted(std::vector<std::string>& vec, const std::string&
 // Helper function to process words from an individual string field
 static void extractWordsFromString(const std::string& inputStr, std::vector<std::string>& uniqueWords)
 {
-	// Convert '/' to spaces in a temporary copy of the input string
+	// Convert '/', '[', ']' to spaces in a temporary copy of the input string
 	std::string modifiedStr = inputStr;
 	for (char& c : modifiedStr)
 	{
-		if (c == '/')
+		if (c == '/' || c == '[' || c == ']')
 		{
 			c = ' ';
 		}

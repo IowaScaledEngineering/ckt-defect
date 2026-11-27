@@ -142,6 +142,7 @@ struct DetectorConfiguration {
 	bool                     speedTypeEnter;                      // True = entrance speed, False = exit speed
 	uint8_t                  minSpeed;                            // @bits: 6
 	uint16_t                 speedScale;                          // @bits: 10 (Units = deciscale)
+	bool                     tooSlowInExitMsg;                    // True = in exit message, False = standalone message
 
 	// Other
 	uint8_t                  detectorTimeout;                     // @bits: 5 (Units = seconds)

@@ -50,6 +50,7 @@ LICENSE:
 #define SPEED_TYPE_ENTER_DEFAULT          true
 #define MIN_SPEED_DEFAULT                 10
 #define SPEED_SCALE_DEFAULT               871
+#define TOO_SLOW_IN_EXIT_MSG_DEFAULT      false
 
 #define DETECTOR_TIMEOUT_DEFAULT          5
 #define SUMMARY_DISPLAY_TIME_DEFAULT      7
@@ -159,6 +160,7 @@ void loadConfiguration(DetectorConfiguration* cfg)
 	cfg->speedTypeEnter = preferences.getBool("spdTyp", SPEED_TYPE_ENTER_DEFAULT);
 	cfg->minSpeed = preferences.getUChar("minSpd", MIN_SPEED_DEFAULT);
 	cfg->speedScale = preferences.getUShort("spdScale", SPEED_SCALE_DEFAULT);
+	cfg->tooSlowInExitMsg = preferences.getBool("tooSlowExMsg", TOO_SLOW_IN_EXIT_MSG_DEFAULT);
 
 	// Other
 	cfg->detectorTimeout = preferences.getUChar("detTo", DETECTOR_TIMEOUT_DEFAULT);
@@ -328,6 +330,9 @@ void saveConfiguration(DetectorConfiguration* cfg)
 
 	if(cfg->speedScale != preferences.getUShort("spdScale", ~cfg->speedScale))
 		preferences.putUShort("spdScale", cfg->speedScale);
+
+	if(cfg->tooSlowInExitMsg != preferences.getBool("tooSlowExMsg", !cfg->tooSlowInExitMsg))
+		preferences.putBool("tooSlowExMsg", cfg->tooSlowInExitMsg);
 
 	// Other
 	if(cfg->detectorTimeout != preferences.getUChar("detTo", ~cfg->detectorTimeout))
@@ -533,6 +538,9 @@ void printConfiguration(DetectorConfiguration* cfg)
 
 	Serial.print("Speed Scale: ");
 	Serial.println(cfg->speedScale / 10.0);
+
+	Serial.print("Too Slow In Exit Msg: ");
+	Serial.println(cfg->tooSlowInExitMsg ? "Enabled" : "Disabled");
 
 	// Other
 	Serial.print("Detector Timeout: ");

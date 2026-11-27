@@ -190,6 +190,17 @@ maxDefects = 3
 #     If multiple defects occurred, #defectlist expands to:
 #       "<detailMsg 1> <detailMsg 2> <detailMsg3> ..."
 #
+#   #tooslow[fallback]
+#     Conditionally inserts text based on whether the train ran below minimum operating speed.
+#     - If train was too slow: inserts tooSlowMsg (voice) or tooSlowDisplayMsg (display).
+#     - If train was NOT too slow: inserts the fallback text inside the brackets [...],
+#       recursively evaluating any tokens inside the fallback (e.g. #speed, #axles).
+#     - If no brackets are provided and train is not too slow, outputs nothing.
+#     Examples:
+#       #tooslow[train speed #speed]  -> "train speed 4 5" (normal) or "train 2 slow" (if slow)
+#       #tooslow[NO DEFECTS]          -> "NO DEFECTS" (normal) or "TRAIN TOO SLOW" (if slow)
+#
+#
 # ------------------------------------------------------------------------------
 # B. AUDIO & SPEECH SYNTHESIS CONTROL COMMANDS
 # ------------------------------------------------------------------------------
