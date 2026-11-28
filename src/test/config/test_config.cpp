@@ -282,6 +282,15 @@ void testIllegalCharacterError()
 	ConfigFileResult res = parseConfigurationString(config, cfg, msgs);
 	TEST_ASSERT(!res.success, "Should fail on '%' illegal character");
 	TEST_ASSERT(res.errorTitle == "Illegal Character", "Title is Illegal Character");
+
+	// Brackets '[' and ']' used for token arguments must be permitted
+	std::string bracketConfig = 
+		"exitCleanMsg = Equipment Defect Detector no defects total axles #axles #tooslow[speed #speed] detector out\n"
+		"exitCleanDisplayMsg = #track\\#tooslow[ALL CLEAR]\\AXLES:#axles:3  SPEED:#speed:3\n";
+	ConfigFileResult resBracket = parseConfigurationString(bracketConfig, cfg, msgs);
+	TEST_ASSERT(resBracket.success, "Should succeed with brackets '[' and ']' in message strings");
+	TEST_ASSERT(msgs.exitCleanMsg.find("#tooslow[speed #speed]") != std::string::npos, "exitCleanMsg contains bracketed token");
+	TEST_ASSERT(msgs.exitCleanDisplayMsg.find("#tooslow[ALL CLEAR]") != std::string::npos, "exitCleanDisplayMsg contains bracketed token");
 }
 
 void testStringTooLongError()

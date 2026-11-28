@@ -122,7 +122,7 @@ ConfigFileParser::ConfigFileParser(DetectorConfiguration& cfg, MessageBundle& ms
 
 bool ConfigFileParser::isValidString(const std::string& str) const
 {
-	// Allowed characters: [a-zA-Z0-9 _\-:\.\/\\=,#\?!]
+	// Allowed characters: [a-zA-Z0-9 _\-:\.\/\\=,#\?!\[\]]
 	for (char c : str)
 	{
 		if (std::isalnum(static_cast<unsigned char>(c)))
@@ -141,6 +141,8 @@ bool ConfigFileParser::isValidString(const std::string& str) const
 			case '#':
 			case '?':
 			case '!':
+			case '[':
+			case ']':
 				continue;
 			default:
 				return false;
