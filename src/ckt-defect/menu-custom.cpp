@@ -92,7 +92,7 @@ int MenuHome::getLastSpokenTrack() const
 	return bestIdx;
 }
 
-void MenuHome::renderHomeUI(const std::string& statusText, bool showLightButton)
+void MenuHome::renderHomeUI(const std::string& statusText)
 {
 	TemperatureManager* tempMgr = TemperatureManager::getInstance();
 	std::string tmpString1;
@@ -130,18 +130,6 @@ void MenuHome::renderHomeUI(const std::string& statusText, bool showLightButton)
 	else
 	{
 		disp->print("                    ");
-	}
-
-	// 4. Light button
-	disp->gotoxy(0, 3);
-	if (showLightButton && !muteState)
-	{
-		disp->print((char)0);  // bulb icon
-		disp->print(disp->getBacklight() ? "OFF" : "ON ");
-	}
-	else
-	{
-		disp->print("    "); // Clear out the lower-left corner if needed
 	}
 }
 
@@ -214,11 +202,14 @@ MenuEvent MenuHome::update()
 	switch(state)
 	{
 		case MenuHomeState::STANDBY:
-			renderHomeUI("STANDBY", true);
+			renderHomeUI("STANDBY");
 
 			dispString = getDisplayMessage();
 			if(!dispString.empty())
 			{
+				backlightState = true;
+				delayBacklightOff = false;
+				disp->backlightOn();
 				state = MenuHomeState::MESSAGE;
 			}
 			else if(active)
@@ -230,7 +221,7 @@ MenuEvent MenuHome::update()
 
 		case MenuHomeState::ACTIVE:
 			backlightState = true;
-			renderHomeUI("ACTIVE", false);
+			renderHomeUI("ACTIVE");
 
 			dispString = getDisplayMessage();
 			if(!dispString.empty())
@@ -310,6 +301,23 @@ MenuEvent MenuHome::update()
 		
 	}
 
+	// Draw light button
+	disp->gotoxy(0, 3);
+	if (state != MenuHomeState::ACTIVE && !muteState)
+	{
+		disp->print((char)0);  // bulb icon
+		disp->print(disp->getBacklight() ? "OFF" : "ON ");
+	}
+	else
+	{
+		disp->print("    ");
+	}
+
+	// Draw mute button
+	disp->gotoxy(6, 3);
+	disp->print((char)1);  // speaker icon
+	disp->print(muteState ? "ON " : "OFF");  // up arrow (unmute) / down arrow (mute)
+
 	// Draw repeat button prompt
 	disp->gotoxy(11, 3);
 	int trackIdx = getLastSpokenTrack();
@@ -331,11 +339,6 @@ MenuEvent MenuHome::update()
 		disp->print("    ");
 	}
 
-	// Draw mute button
-	disp->gotoxy(6, 3);
-	disp->print((char)1);  // speaker icon
-	disp->print(muteState ? "ON " : "OFF");  // up arrow (unmute) / down arrow (mute)
-
 	// Draw menu button
 	disp->gotoxy(16,3);
 	disp->print("MENU");
@@ -347,14 +350,18 @@ MenuEvent MenuHome::update()
 		{
 			switch(ev.keyNum)
 			{
-				case 1: // Toggle Backlight (STANDBY)
-					if(MenuHomeState::STANDBY == state && !muteState)
+				case 1: // Toggle Backlight (STANDBY, MESSAGE, WAIT)
+					if(state != MenuHomeState::ACTIVE && !muteState)
 					{
 						if(delayBacklightOff)
 							backlightState = false;
 						else
 							backlightState = !backlightState;
 						delayBacklightOff = false;  // Force immediate change
+						if (backlightState)
+							disp->backlightOn();
+						else
+							disp->backlightOff();
 					}
 					break;
 
@@ -408,8 +415,12 @@ MenuEvent MenuHome::update()
 						if (!data[trackIdx].lastDisplayMsg.empty())
 						{
 							lastDisplayedMessage = data[trackIdx].lastDisplayMsg;
-							state = MenuHomeState::MESSAGE;
 						}
+						state = MenuHomeState::MESSAGE;
+
+						backlightState = true;
+						delayBacklightOff = false;
+						disp->backlightOn();
 
 						waitStartTime = millis(); // Reset wait timer on repeat press
 						data[trackIdx].lastSpokenMsgTime = millis(); // Reset repeat timeout timer
