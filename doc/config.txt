@@ -293,7 +293,7 @@ minAxleDisplayMsg = #track\INTEGRITY FAILURE\AXLES:#axles:3  SPEED:#speed:3
 tooSlowMsg = Equipment Defect Detector milepost #milepost #track #direction train 2 slow
 
 # 20x4 LCD text when train speed is below threshold
-tooSlowDisplayMsg = #track\TRAIN TOO SLOW\AXLES:#axles:3  SPEED:#speed:3
+tooSlowDisplayMsg = #track\TRAIN TOO SLOW\SPEED:#speed:3
 
 # Spoken phrase if a wheel/axle stops directly in front of the sensor
 detectorBlockedMsg = Equipment Defect Detector milepost #milepost #track #direction detector blocked

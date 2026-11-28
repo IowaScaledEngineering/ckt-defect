@@ -261,6 +261,12 @@ int main() {
 		              "exitCleanDisplayMsg has no #tooslow when tooSlowInExitMsg=false", msgsFalse.exitCleanDisplayMsg, "no #tooslow");
 		assertTooSlow(msgsFalse.tooSlowMsg.find("Equipment Defect Detector") != std::string::npos,
 		              "tooSlowMsg has full header when tooSlowInExitMsg=false", msgsFalse.tooSlowMsg, "contains Equipment Defect Detector");
+		assertTooSlow(msgsFalse.tooSlowMsg.find("speed") == std::string::npos,
+		              "tooSlowMsg omits speed in spoken message", msgsFalse.tooSlowMsg, "no speed");
+		assertTooSlow(msgsFalse.tooSlowDisplayMsg.find("AXLES") == std::string::npos,
+		              "standalone tooSlowDisplayMsg omits axles", msgsFalse.tooSlowDisplayMsg, "no AXLES");
+		assertTooSlow(msgsFalse.tooSlowDisplayMsg.find("SPEED:#speed:3") != std::string::npos,
+		              "standalone tooSlowDisplayMsg retains speed on display", msgsFalse.tooSlowDisplayMsg, "contains SPEED:#speed:3");
 
 		// B: tooSlowInExitMsg = true
 		defaultCfg.tooSlowInExitMsg = true;

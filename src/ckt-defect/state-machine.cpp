@@ -121,6 +121,7 @@ void AxleStateMachine::update()
 				{
 					data->speed = 0;
 					data->direction = 0;
+					data->totalAxles = 0;
 				}
 				transitionTo(AxleState::DETECT);
 			}
@@ -237,6 +238,7 @@ void DetectorStateMachine::update()
 			data->defects.clear();
 			defectCount = 0;
 			data->tooSlow = false;
+			data->totalAxles = 0;
 			transitionTo(DetectorState::IDLE);
 			break;
 

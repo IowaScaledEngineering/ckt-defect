@@ -680,7 +680,12 @@ void setDefaultMessages(MessageBundle& trackMessages, const DetectorConfiguratio
 	else
 	{
 		trackMessages.tooSlowMsg = tmpEntranceMessage + " train 2 slow";
-		trackMessages.tooSlowDisplayMsg = tmpTrack + "\\TRAIN TOO SLOW\\" + tmpDispMessage;
+		std::string tmpSlowDisp = "";
+		if(cfg.speedEnable)
+		{
+			tmpSlowDisp = "SPEED:#speed:3";
+		}
+		trackMessages.tooSlowDisplayMsg = tmpTrack + "\\TRAIN TOO SLOW\\" + tmpSlowDisp;
 	}
 
 	// Detector Blocked Message
