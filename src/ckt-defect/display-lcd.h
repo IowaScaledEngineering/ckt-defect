@@ -75,6 +75,10 @@ class DisplayLcd : public Display
 		uint8_t _brightnessValue;       // User-facing brightness (0-255 domain)
 		uint8_t _hardwareBrightness;    // Actual mapped value sent via I2C (128-157 domain)
 
+		// Custom Character caching states
+		uint8_t _customChars[8][8];
+		uint8_t _customCharMask;        // Bitmask of defined custom characters (slots 0-7)
+
 		// Internal I2C utility methods
 		void init(void);
 		void beginTransmission(void);

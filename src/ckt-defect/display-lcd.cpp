@@ -10,7 +10,9 @@ DisplayLcd::DisplayLcd(TwoWire &wirePort, uint8_t i2c_addr)
 	  _cursorY(0),
 	  _backlight(false),               // Defaults to off
 	  _brightnessValue(128),          // Default mid brightness (0-255 range)
-	  _hardwareBrightness(0)       // 128-157 range.  Out-of-bounds flag to guarantee initial sync
+	  _hardwareBrightness(0),       // 128-157 range.  Out-of-bounds flag to guarantee initial sync
+	  _customChars{},
+	  _customCharMask(0)
 {
 	// Initialize cache with spaces
 	for (int r = 0; r < LCD_ROWS; ++r) {
@@ -102,7 +104,21 @@ void DisplayLcd::refresh(void)
 	command(CLEAR_COMMAND);
 	delay(5); // Settle time for a screen clear
 
-	// FIXME: refresh custom chars
+	// Re-upload any custom characters to CGRAM
+	for (uint8_t loc = 0; loc < 8; ++loc)
+	{
+		if (_customCharMask & (1 << loc))
+		{
+			beginTransmission();
+			transmit(SETTING_COMMAND);
+			transmit(27 + loc);
+			for (int i = 0; i < 8; ++i)
+			{
+				transmit(_customChars[loc][i]);
+			}
+			endTransmission();
+		}
+	}
 
 	// 3. Loop through the entire local cache and dump it directly to hardware
 	for (int r = 0; r < LCD_ROWS; ++r) {
@@ -226,8 +242,13 @@ void DisplayLcd::print(const std::string &str)
 
 void DisplayLcd::createCustomChar(uint8_t location, const uint8_t* charmap)
 {
-	// FIXME: save custom characters in memory so they can be refreshed
 	location &= 0x07; // OpenLCD has 8 slots available: 0-7
+
+	// Cache custom character pattern in memory
+	for (int i = 0; i < 8; i++) {
+		_customChars[location][i] = charmap[i];
+	}
+	_customCharMask |= (1 << location);
 	
 	beginTransmission();
 	transmit(SETTING_COMMAND);   // Put LCD into setting mode
