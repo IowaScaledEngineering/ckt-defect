@@ -297,7 +297,7 @@ std::shared_ptr<Menu> createAppMenu(DetectorConfiguration &cfg, DisplayLcd *lcd,
 		"Too Slow Report",
 		&cfg.tooSlowInExitMsg,
 		false,
-		"Exit Summary", "EXIT",
+		"Exit Message", "EXIT",
 		"Standalone", "STND",
 		[&cfg, &trackMessages]() { saveConfiguration(&cfg); updateMessages(trackMessages, cfg); }
 	);
