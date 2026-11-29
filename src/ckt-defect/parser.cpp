@@ -292,7 +292,7 @@ clrTestPoint(TP1);
 void parserInit(void)
 {
 	displayMutex = xSemaphoreCreateMutex();
-	parserQueue = xQueueCreate(10, sizeof(ParserObject*));   /// FIXME?  How many queued messages do we want before the main loop blocks?
+	parserQueue = xQueueCreate(10, sizeof(ParserObject*));
 	xTaskCreate(parseTask, "parseTask", 8192, NULL, PARSER_TASK_PRIORITY, &parseTaskHandle);
 }
 
