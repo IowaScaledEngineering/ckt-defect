@@ -294,7 +294,7 @@ std::shared_ptr<Menu> createAppMenu(DetectorConfiguration &cfg, DisplayLcd *lcd,
 		[&cfg]() { saveConfiguration(&cfg); }
 	);
 	auto menuTooSlowInExitMsg = std::make_shared<MenuBoolSelector>(
-		"Too Slow Report",
+		"Too Slow Reporting",
 		&cfg.tooSlowInExitMsg,
 		false,
 		"Exit Message", "EXIT",
