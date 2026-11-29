@@ -1,0 +1,233 @@
+================================================================================
+HARDWARE TEST PLAN: MINIMUM AXLE TIME & DEBOUNCE FILTERING
+================================================================================
+Project:  CKT-Defect Detector
+Hardware: Arduino Uno running 'ard-axletest' -> CKT-Defect Hardware
+Date:     2026-11-28
+
+OVERVIEW
+--------------------------------------------------------------------------------
+This test plan validates hardware detector behavior for the "Min Axle Time"
+setting on CKT-Defect using the dedicated 'ard-axletest' pulse generator sketch.
+
+How Min Axle Time Works in ckt-defect:
+  - In axle.cpp (axle_A1_isr and axle_A2_isr):
+      if ((time - currentAxleTime[track]) > minAxleTimeMicroseconds) {
+          axleCount[track]++;
+          currentAxleTime[track] = time;
+      }
+  - Configurable via LCD Menu: Sys Config -> Min Axle Time
+  - Range: 0 us to 25,000 us (0 to 25.0 ms) in 100 us steps
+  - Default: 5,000 us (5.0 ms)
+  - Purpose: Blanking window to reject mechanical contact chatter, electrical
+    noise, and wheel flange bounce without dropping genuine high-speed axles.
+
+Why a Targeted Test Generator is Needed:
+  - In a realistic model train at 120 MPH (HO scale), axles on a 5'6" truck
+    arrive 31.25 ms (31,250 us) apart.
+  - Because ckt-defect caps Min Axle Time at 25,000 us, legitimate train passes
+    at any speed (0-120 MPH) are intentionally NEVER rejected.
+  - 'ard-axletest' provides calibrated, microsecond-accurate pulse pairs and
+    glitch bursts to test exact filter cutoffs from 1,000 us up to 27,000 us.
+
+HARDWARE SETUP
+--------------------------------------------------------------------------------
+Arduino Uno ('ard-axletest') connections:
+  - PINA   (Pin 12) -> Connect to ckt-defect AXLE_A1 (Sensor 1)
+  - PINB   (Pin 11) -> Connect to ckt-defect AXLE_A2 (Sensor 2)
+  - SWITCH (Pin A5) -> Pushbutton to GND (trigger test pattern)
+  - GND             -> Connect to ckt-defect GND
+  - Serial Terminal -> 115200 baud over USB
+
+Sensor Transit Offset & Scale Speed:
+  - SENSOR_DELAY_MS is set to 50 ms (50,000 us). In HO scale (1:87.1) across the
+    1-inch physical sensor spacing on ckt-defect, this transit time plus pulse width
+    calculates to ~95 MPH entrance speed.
+  - Using 50 ms ensures that Sensor 2's transit pulse finishes well before the next
+    axle arrives on Sensor 1 (150 ms truck spacing), keeping timing clean. For Min
+    Axle Time debounce testing, the exact speed does not affect count validation.
+
+Hardware RC Low-Pass Filter Constraints:
+  - ckt-defect features a hardware RC low-pass filter on each axle input:
+    R = 1.0 kOhm, C = 0.1 uF -> tau = R * C = 100 us.
+  - The filtered signal feeds a 74LVC14 Schmitt-trigger inverter before reaching
+    the ESP32-S2 positive-edge ISR (AXLE_nn).
+  - To ensure signals fully transition past the Schmitt-trigger thresholds (VT+
+    and VT-), all generated pulses and inter-pulse LOW gaps must be >= 500 us
+    (5x tau). Glitches with zero or negligible LOW time (< 100 us) will be
+    smoothed over by the RC capacitor and fail to register a second rising edge.
+
+CKT-Defect Detector Configuration:
+  - In LCD Menu: Axles -> Min Axles -> Set to 4 (allows 4-pulse tests to trigger
+    a full train pass with a single button press).
+  - Detector Timeout: 5 seconds (default).
+
+Interactive Controls in 'ard-axletest':
+  - Hardware: Set DIP switches (0-15) and press SWITCH button (A5).
+  - Serial:   Type '0'-'9', 'a'-'f' to select mode, hit <SPACE> or 'r' to run.
+              Type 'g <us>' to set a custom microsecond gap for Mode 15.
+
+
+================================================================================
+TABLE 1: CORE THRESHOLD BOUNDARY TESTS (DEFAULT 5,000 us SETTING)
+================================================================================
+Detector Setting: Sys Config -> Min Axle Time = 5000 us (Default)
+
+--------------------------------------------------------------------------------
+TEST 1: Clean Baseline Train (~95 MPH)
+--------------------------------------------------------------------------------
+Arduino Mode:     Mode 0 (DIP 0: 0000)
+Pattern Emitted:  4 clean axles, 150 ms truck gap (150,000 us); SENSOR_DELAY_MS = 50 ms
+Expected Result:  AXLES: 4, SPEED: ~95 MPH (Clean pass)
+Verification:     Baseline test proving normal train passage is counted 100%.
+
+--------------------------------------------------------------------------------
+TEST 2: Below-Threshold Boundary Test (4.0 ms Pair Gap)
+--------------------------------------------------------------------------------
+Arduino Mode:     Mode 1 (DIP 1: 0001)
+Pattern Emitted:  2 pairs of pulses (4 pulses total).
+                  Interval within each pair = 4,000 us (4.0 ms).
+Calculation:      4,000 us <= 5,000 us threshold -> 2nd pulse of pair rejected.
+Expected Result:  AXLES: 2
+Verification:     Confirms pulses arriving faster than 5,000 us are filtered.
+
+--------------------------------------------------------------------------------
+TEST 3: Above-Threshold Boundary Test (6.0 ms Pair Gap)
+--------------------------------------------------------------------------------
+Arduino Mode:     Mode 2 (DIP 2: 0010)
+Pattern Emitted:  2 pairs of pulses (4 pulses total).
+                  Interval within each pair = 6,000 us (6.0 ms).
+Calculation:      6,000 us > 5,000 us threshold -> 2nd pulse of pair accepted.
+Expected Result:  AXLES: 4
+Verification:     Confirms pulses arriving slower than 5,000 us are counted.
+
+--------------------------------------------------------------------------------
+TEST 4: Boundary Sensitivity Check (Dialing Min Axle Time on Hardware)
+--------------------------------------------------------------------------------
+Arduino Mode:     Keep running Mode 1 (4,000 us pairs)
+Step 4a:          Dial Min Axle Time to 5000 us -> Run Mode 1 -> Count = 2
+Step 4b:          Dial Min Axle Time to 3000 us -> Run Mode 1 -> Count = 4
+Verification:     Proves changing the LCD dial directly controls filter cutoff!
+
+
+================================================================================
+TABLE 2: NOISE, CHATTER & TRANSDUCER RINGING TESTS
+================================================================================
+Simulates physical switch bounce, contact noise, or sensor ringing spikes.
+Note: All waveforms structure HIGH pulses and LOW gaps to be >= 500 us (5x tau)
+so that the hardware 100 us RC filter fully charges and discharges across CMOS
+Schmitt thresholds.
+
+--------------------------------------------------------------------------------
+TEST 5: 1.0 ms Contact Chatter Glitch
+--------------------------------------------------------------------------------
+Arduino Mode:     Mode 3 (DIP 3: 0011)
+Pattern Emitted:  4 real axles, but each has a 1.0 ms (1,000 us) bounce spike:
+                  - Main pulse: 500 us HIGH (t = 0 to 500 us)
+                  - Low gap:    500 us LOW  (t = 500 to 1000 us, discharges RC)
+                  - Glitch:     500 us HIGH (t = 1000 to 1500 us, 2nd rising edge)
+                  - 8 pulses total emitted across 4 axles.
+Step 5a (0 us):   Set Min Axle Time = 0 us    -> Result: AXLES: 8 (Noise counted!)
+Step 5b (5000 us):Set Min Axle Time = 5000 us -> Result: AXLES: 4 (Cleanly filtered)
+Verification:     Demonstrates real-world benefit of debounce filtering.
+
+--------------------------------------------------------------------------------
+TEST 6: 3.0 ms Transducer Ringing Glitch
+--------------------------------------------------------------------------------
+Arduino Mode:     Mode 4 (DIP 4: 0100)
+Pattern Emitted:  4 real axles with 3.0 ms (3,000 us) secondary ring spike:
+                  - Main pulse: 1000 us HIGH (t = 0 to 1000 us)
+                  - Low gap:    2000 us LOW  (t = 1000 to 3000 us)
+                  - Glitch:      500 us HIGH (t = 3000 to 3500 us, 2nd rising edge)
+Step 6a (2000 us):Set Min Axle Time = 2000 us -> Result: AXLES: 8 (Ringing counted)
+Step 6b (5000 us):Set Min Axle Time = 5000 us -> Result: AXLES: 4 (Filtered)
+
+--------------------------------------------------------------------------------
+TEST 7: Severe Multi-Spike Chatter Burst
+--------------------------------------------------------------------------------
+Arduino Mode:     Mode 5 (DIP 5: 0101)
+Pattern Emitted:  4 real axles, each followed by 2 bounce spikes (1ms & 2.5ms):
+                  - Main pulse: 500 us HIGH (t = 0 to 500 us)
+                  - Low gap:    500 us LOW  (t = 500 to 1000 us)
+                  - Spike 1:    500 us HIGH (t = 1000 to 1500 us, rising edge 1)
+                  - Low gap:   1000 us LOW  (t = 1500 to 2500 us)
+                  - Spike 2:    500 us HIGH (t = 2500 to 3000 us, rising edge 2)
+                  - 12 pulses total emitted across 4 axles.
+Step 7a (0 us):   Set Min Axle Time = 0 us    -> Result: AXLES: 12 (Severe error!)
+Step 7b (5000 us):Set Min Axle Time = 5000 us -> Result: AXLES:  4 (Protected)
+
+
+================================================================================
+TABLE 3: CALIBRATED DIAL SWEEP ACROSS 0 - 25,000 us RANGE
+================================================================================
+Validates that higher values on the 0-25,000 us dial function linearly.
+
++------+---------+----------------+---------------------+---------------------+
+| Mode | DIP Sw  | Pulse Gap (us) | Low Setting Result  | High Setting Result |
++------+---------+----------------+---------------------+---------------------+
+|    6 | 0110    |  8,000 us      | @ 7000us  -> AXLES:4| @ 10000us -> AXLES:2|
+|    7 | 0111    | 12,000 us      | @ 10000us -> AXLES:4| @ 15000us -> AXLES:2|
+|    8 | 1000    | 18,000 us      | @ 15000us -> AXLES:4| @ 20000us -> AXLES:2|
+|    9 | 1001    | 22,000 us      | @ 20000us -> AXLES:4| @ 25000us -> AXLES:2|
+|   10 | 1010    | 27,000 us      | @ 25000us -> AXLES:4| @ 25000us -> AXLES:4|
++------+---------+----------------+---------------------+---------------------+
+* Note: Mode 10 (27,000 us) is greater than MAX dial (25,000 us), verifying
+  that legitimate pulses > 25 ms can never be blocked by the detector.
+
+
+================================================================================
+TABLE 4: FULL TRAIN SCENARIOS & HIGH SPEED MARGINS
+================================================================================
+
+--------------------------------------------------------------------------------
+TEST 8: Standard 8-Axle Train (Min Axles = 8 Default Compatibility)
+--------------------------------------------------------------------------------
+Setup:            Set ckt-defect Min Axles = 8 (Factory Default)
+Arduino Mode:     Mode 11 (DIP 11: 1011)
+Pattern Emitted:  8 clean axles (2 cars, 4 trucks); SENSOR_DELAY_MS = 50 ms
+Result:           AXLES: 8, SPEED: ~95 MPH, Normal Exit Broadcast
+Note on Speed:    The 50 ms transit offset across 1-inch HO sensor spacing calculates
+                  to ~95 MPH. Min Axle Time debounce filtering and axle counting are
+                  completely independent of speed; the primary goal of this test is
+                  verifying that 8 axles satisfy the factory-default minimum threshold.
+
+--------------------------------------------------------------------------------
+TEST 9: 8-Axle Train with Chatter Spikes on Axles 3 & 7
+--------------------------------------------------------------------------------
+Setup:            ckt-defect Min Axles = 8
+Arduino Mode:     Mode 12 (DIP 12: 1100)
+Pattern Emitted:  8 real axles + 2 chatter spikes = 10 pulses emitted
+Step 9a (0 us):   Min Axle Time = 0 us    -> AXLES: 10 (Glitches counted)
+Step 9b (5000 us):Min Axle Time = 5000 us -> AXLES:  8 (Clean train recorded)
+
+--------------------------------------------------------------------------------
+TEST 10: 120 MPH High Speed Maximum Mainline Margin Test
+--------------------------------------------------------------------------------
+Setup:            ckt-defect Min Axles = 4
+Arduino Mode:     Mode 13 (DIP 13: 1101)
+Timing Breakdown:
+  - Sensor Transit: 41,240 us (41.24 ms on scope, PINA rising to PINB rising -> 120 MPH)
+  - Truck Spacing:  31,250 us (31.25 ms on scope, 5'6" truck wheelbase at 120 MPH)
+  - Note on Interleaving: In HO scale, the 5'6" truck wheelbase (0.758") is shorter
+    than the 1.0" sensor spacing, so Axle 2 hits Sensor 1 (t=31.25ms) before Axle 1
+    reaches Sensor 2 (t=41.24ms). ard-axletest interleaves the pulses accurately.
+Pattern Emitted:  4 axles at 120 MPH (2 trucks of 2 axles each)
+Step 10a (0 us):    Min Axle Time = 0 us     -> AXLES: 4, Speed: 120 MPH
+Step 10b (25000 us):Min Axle Time = 25000 us -> AXLES: 4, Speed: 120 MPH
+Verification:     Proves that even with Min Axle Time set to its maximum possible
+                  value (25 ms), the 6.25 ms timing margin (31.25 ms truck gap
+                  vs 25.0 ms filter cutoff) guarantees 100% detection of legitimate
+                  high-speed mainline trains.
+
+--------------------------------------------------------------------------------
+TEST 11: Serial Custom Microsecond Dial Search (Interactive)
+--------------------------------------------------------------------------------
+Arduino Mode:     Mode 15 (Select via 'f' or type 'g <us>')
+Procedure:
+  1. Set ckt-defect Min Axle Time = 10,000 us.
+  2. In Arduino serial terminal, type: g 9000
+     -> Emits 9,000 us pairs -> Expected AXLES: 2 (Blocked)
+  3. In Arduino serial terminal, type: g 11000
+     -> Emits 11,000 us pairs -> Expected AXLES: 4 (Passed)
+Verification:     Pinpoints the exact microsecond switching boundary of the
+                  hardware ISR!

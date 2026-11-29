@@ -1,0 +1,233 @@
+================================================================================
+HARDWARE TEST PLAN: MINIMUM SPEED & TOO SLOW REPORTING
+================================================================================
+Project: CKT-Defect Detector
+Date:    2026-11-28
+
+OVERVIEW
+--------------------------------------------------------------------------------
+This test plan validates hardware detector behavior for train speed reporting
+and minimum speed threshold handling across both Default Messages and custom
+config.txt configurations.
+
+Key System Behaviors Verified:
+  1. Standalone Too Slow aborts immediately at entrance/exit and displays
+     Row 2 "TRAIN TOO SLOW" with Row 3 showing only "SPEED: [S]" (axles omitted).
+     The spoken message omits speed (leaving speed displayed on the LCD only).
+  2. totalAxles is explicitly reset to 0 on new train entry and state reset,
+     preventing axle counts from a previous train from bleeding through.
+  3. Exit Summary mode allows the train to be fully counted and reported,
+     substituting speed with too-slow alert on voice and taking LCD precedence.
+
+Test Setup:
+  - Set Minimum Speed threshold to 10 (e.g. minSpeed = 10 mph).
+  - Fast Train: Test pass with speed >= 10 mph (e.g. 25 mph).
+  - Slow Train: Test pass with speed < 10 mph (e.g. 5 mph).
+  - Train 1: e.g. 12 axles counted across the train.
+  - Train 2: e.g. 8 axles counted across the train.
+
+
+================================================================================
+TABLE 1: CORE MATRIX - DEFAULT MESSAGES (8 PERMUTATIONS)
+================================================================================
+Configured purely via LCD menus with NO custom messages in config.txt.
+LCD Menu Path: Speed -> Too Slow Report (Exit Summary [EXIT] vs Standalone [STND])
+               Messages -> Spoken Messages -> Speed En (ON vs OFF)
+
+--------------------------------------------------------------------------------
+TEST 1: Fast Train | Standalone (STND) | Speed Enable: ON
+--------------------------------------------------------------------------------
+State Machine: Normal passage -> ENTRANCE_QUEUE -> AXLE_COUNT -> EXIT_QUEUE
+Spoken Voice:  "Equipment Defect Detector milepost 3 4 6 . 9 Track 1 Eastbound
+                no defects repeat no defects total axles 1 2 train speed 2 5
+                detector out"
+LCD Row 1:     "Track 1"
+LCD Row 2:     "NO DEFECTS"
+LCD Row 3:     "AXLES: 12  SPEED: 25"
+
+--------------------------------------------------------------------------------
+TEST 2: Fast Train | Standalone (STND) | Speed Enable: OFF
+--------------------------------------------------------------------------------
+State Machine: Normal passage -> ENTRANCE_QUEUE -> AXLE_COUNT -> EXIT_QUEUE
+Spoken Voice:  "Equipment Defect Detector milepost 3 4 6 . 9 Track 1 Eastbound
+                no defects repeat no defects total axles 1 2 detector out"
+LCD Row 1:     "Track 1"
+LCD Row 2:     "NO DEFECTS"
+LCD Row 3:     "AXLES: 12"
+
+--------------------------------------------------------------------------------
+TEST 3: Fast Train | Exit Summary (EXIT) | Speed Enable: ON
+--------------------------------------------------------------------------------
+State Machine: Normal passage -> ENTRANCE_QUEUE -> AXLE_COUNT -> EXIT_QUEUE
+               (Tests that #tooslow[train speed #speed] evaluates fallback)
+Spoken Voice:  "Equipment Defect Detector milepost 3 4 6 . 9 Track 1 Eastbound
+                no defects repeat no defects total axles 1 2 train speed 2 5
+                detector out"
+LCD Row 1:     "Track 1"
+LCD Row 2:     "NO DEFECTS"
+LCD Row 3:     "AXLES: 12  SPEED: 25"
+
+--------------------------------------------------------------------------------
+TEST 4: Fast Train | Exit Summary (EXIT) | Speed Enable: OFF
+--------------------------------------------------------------------------------
+State Machine: Normal passage -> ENTRANCE_QUEUE -> AXLE_COUNT -> EXIT_QUEUE
+               (Tests that unbracketed #tooslow outputs nothing when normal)
+Spoken Voice:  "Equipment Defect Detector milepost 3 4 6 . 9 Track 1 Eastbound
+                no defects repeat no defects total axles 1 2 detector out"
+LCD Row 1:     "Track 1"
+LCD Row 2:     "NO DEFECTS"
+LCD Row 3:     "AXLES: 12"
+
+--------------------------------------------------------------------------------
+TEST 5: Slow Train | Standalone (STND) | Speed Enable: ON
+--------------------------------------------------------------------------------
+State Machine: Speed measured < minSpeed -> ABORTS IMMEDIATELY to TOO_SLOW_QUEUE
+               (totalAxles reset to 0; axles omitted from standalone display)
+Spoken Voice:  "Equipment Defect Detector milepost 3 4 6 . 9 Track 1 Eastbound
+                train 2 slow"  (Spoken message omits speed)
+LCD Row 1:     "Track 1"
+LCD Row 2:     "TRAIN TOO SLOW"
+LCD Row 3:     "SPEED:  5"     (Axles omitted; speed retained on screen display)
+
+--------------------------------------------------------------------------------
+TEST 6: Slow Train | Standalone (STND) | Speed Enable: OFF
+--------------------------------------------------------------------------------
+State Machine: Speed measured < minSpeed -> ABORTS IMMEDIATELY to TOO_SLOW_QUEUE
+               (totalAxles reset to 0; axles and speed omitted from display)
+Spoken Voice:  "Equipment Defect Detector milepost 3 4 6 . 9 Track 1 Eastbound
+                train 2 slow"
+LCD Row 1:     "Track 1"
+LCD Row 2:     "TRAIN TOO SLOW"
+LCD Row 3:     "" (blank line)
+
+--------------------------------------------------------------------------------
+TEST 7: Slow Train | Exit Summary (EXIT) | Speed Enable: ON
+--------------------------------------------------------------------------------
+State Machine: Speed measured < minSpeed -> Sets tooSlow flag -> Continues full
+               axle count through departure -> Transitions to EXIT_QUEUE
+Spoken Voice:  "Equipment Defect Detector milepost 3 4 6 . 9 Track 1 Eastbound
+                no defects repeat no defects total axles 1 2 train 2 slow
+                detector out"  (Speed words replaced by too-slow phrase)
+LCD Row 1:     "Track 1"
+LCD Row 2:     "TRAIN TOO SLOW"
+LCD Row 3:     "AXLES: 12  SPEED:  5"
+
+--------------------------------------------------------------------------------
+TEST 8: Slow Train | Exit Summary (EXIT) | Speed Enable: OFF
+--------------------------------------------------------------------------------
+State Machine: Speed measured < minSpeed -> Sets tooSlow flag -> Continues full
+               axle count through departure -> Transitions to EXIT_QUEUE
+Spoken Voice:  "Equipment Defect Detector milepost 3 4 6 . 9 Track 1 Eastbound
+                no defects repeat no defects total axles 1 2 train 2 slow
+                detector out"  (Too-slow phrase appended, no speed words)
+LCD Row 1:     "Track 1"
+LCD Row 2:     "TRAIN TOO SLOW"
+LCD Row 3:     "AXLES: 12"
+
+
+================================================================================
+TABLE 2: CONFIG.TXT / CUSTOM MESSAGE TESTS
+================================================================================
+
+--------------------------------------------------------------------------------
+TEST C1: Custom Fallback Syntax - Fast Train (Exit Summary)
+--------------------------------------------------------------------------------
+Menu setting:  Speed -> Too Slow Report = Exit Summary (EXIT)
+Lines in config.txt:
+  tooSlowMsg = train 2 slow
+  tooSlowDisplayMsg = TRAIN TOO SLOW
+  exitCleanMsg = Equipment Defect Detector no defects total axles #axles #tooslow[speed #speed] detector out
+  exitCleanDisplayMsg = #track\#tooslow[ALL CLEAR]\AXLES:#axles:3  SPEED:#speed:3
+
+Train Speed:   Fast (25 mph >= 10 mph)
+Spoken Voice:  "equipment defect detector no defects total axles 1 2 speed 2 5
+                detector out"
+LCD Row 1:     "Track 1"
+LCD Row 2:     "ALL CLEAR"
+LCD Row 3:     "AXLES: 12  SPEED: 25"
+Verification:  Verifies custom bracket fallback text "speed #speed" and
+               "ALL CLEAR" evaluate properly when train speed is normal.
+
+--------------------------------------------------------------------------------
+TEST C2: Custom Fallback Syntax - Slow Train (Exit Summary)
+--------------------------------------------------------------------------------
+Menu setting:  Speed -> Too Slow Report = Exit Summary (EXIT)
+Lines in config.txt:
+  tooSlowMsg = train 2 slow
+  tooSlowDisplayMsg = TRAIN TOO SLOW
+  exitCleanMsg = Equipment Defect Detector no defects total axles #axles #tooslow[speed #speed] detector out
+  exitCleanDisplayMsg = #track\#tooslow[ALL CLEAR]\AXLES:#axles:3  SPEED:#speed:3
+
+Train Speed:   Slow (5 mph < 10 mph)
+Spoken Voice:  "equipment defect detector no defects total axles 1 2 train 2 slow
+                detector out"
+LCD Row 1:     "Track 1"
+LCD Row 2:     "TRAIN TOO SLOW"
+LCD Row 3:     "AXLES: 12  SPEED:  5"
+Verification:  Verifies that when train is too slow, the entire bracket
+               contents are substituted by tooSlowMsg ("train 2 slow") and
+               tooSlowDisplayMsg ("TRAIN TOO SLOW").
+               Note: tooSlowMsg and tooSlowDisplayMsg must be modified from
+               the standalone defaults in doc/config.txt (which include the
+               full detector header and track prefix) to short phrases suitable
+               for inline substitution.
+
+--------------------------------------------------------------------------------
+TEST C3: Custom Standalone Display String (config.txt Default)
+--------------------------------------------------------------------------------
+Menu setting:  Speed -> Too Slow Report = Standalone (STND)
+Lines in config.txt:
+  tooSlowMsg = Equipment Defect Detector milepost #milepost #track #direction 1 2 3 asdf
+  tooSlowDisplayMsg = #track\Alaska!\SPEED:#speed:3
+
+Train Speed:   Slow (5 mph < 10 mph)
+Spoken Voice:  "equipment defect detector milepost 3 4 6 . 9 track 1 eastbound 1 2 3 *honk*"
+LCD Row 1:     "Track 1"
+LCD Row 2:     "Alaska!"
+LCD Row 3:     "SPEED: 5"
+Verification:  Verifies default config.txt displays custom message
+
+
+================================================================================
+ADDITIONAL HARDWARE EDGE CASES
+================================================================================
+
+1. TOTAL AXLES RESET VERIFICATION (CONSECUTIVE TRAINS)
+   Purpose:     Verify totalAxles from a previous train never bleeds into a
+                subsequent train that aborts early.
+   Steps:
+     a. Run Train 1 (Fast, 12 axles). Verify exit summary shows "AXLES: 12".
+     b. Set Too Slow Report = Standalone (STND), Entrance Speed enabled.
+     c. Run Train 2 as a Slow train (5 mph).
+     d. Verify detector aborts to TOO_SLOW_QUEUE.
+     e. Check LCD Row 3: Verify it shows "SPEED:  5" and does NOT show
+        "AXLES: 12" from Train 1.
+     f. Wait for detector timeout and reset.
+     g. Run Train 3 (Fast, 8 axles). Verify exit summary shows "AXLES:  8".
+
+2. DEFECT + TOO SLOW IN EXIT SUMMARY
+   Setup:       Too Slow Report = Exit Summary (EXIT)
+   Action:      Trigger a Hot Journal or Dragging Equipment defect on a slow
+                train (< 10 mph).
+   Alert:       Instant defect chirp/alert plays during train passage.
+   Exit Voice:  "Equipment Defect Detector milepost 3 4 6 . 9 Track 1 Eastbound
+                you have a defect first hot journal Axle 4 Left Rail total axles
+                1 2 train 2 slow detector out"
+   Exit LCD:    Row 1: "Track 1"
+                Row 2: "TRAIN TOO SLOW"  (Overrides DEFECT DETECTED! precedence)
+                Row 3: "AXLES: 12  SPEED:  5"
+
+3. SPEED MEASUREMENT POINT (ENTRANCE VS EXIT)
+   - Entrance Speed (speedTypeEnter = True):
+     Slow entry immediately marks train as too slow. Train accelerating above
+     minSpeed before exit still reports too slow in exit summary.
+   - Exit Speed (speedTypeEnter = False):
+     Fast entry, but slowing to crawl before clearing detector flags too slow
+     upon exit timeout.
+
+4. NVM PERSISTENCE ACROSS REBOOT
+   - Change "Too Slow Report" to "Exit Summary" in menu.
+   - Power cycle detector.
+   - Verify menu still shows "Exit Summary" (EXIT).
+   - Change to "Standalone", power cycle, verify it retains "Standalone" (STND).
+================================================================================
