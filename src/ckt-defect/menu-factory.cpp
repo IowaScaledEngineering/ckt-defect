@@ -19,6 +19,8 @@ std::shared_ptr<Menu> menuWideLoadRate;
 std::shared_ptr<Menu> menuRandomIntegrityRate;
 std::shared_ptr<Menu> menuRandomIntegrity;
 std::shared_ptr<Menu> menuRandomIntegrityEn;
+std::shared_ptr<Menu> menuMinTemperature;
+std::shared_ptr<Menu> menuMaxTemperature;
 
 // External Config Hiding References
 std::shared_ptr<Menu> menuDefects;
@@ -198,6 +200,15 @@ void updateAllMenuVisibility(const DetectorConfiguration &cfg)
 	} else {
 		if (menuVocabSelect) menuVocabSelect->unhide();
 	}
+
+	// Simulated Temperature Bounds Visibilities
+	if (cfg.temperatureReal) {
+		if (menuMinTemperature) menuMinTemperature->hide();
+		if (menuMaxTemperature) menuMaxTemperature->hide();
+	} else {
+		if (menuMinTemperature) menuMinTemperature->unhide();
+		if (menuMaxTemperature) menuMaxTemperature->unhide();
+	}
 }
 
 std::shared_ptr<Menu> createAppMenu(DetectorConfiguration &cfg, DisplayLcd *lcd, DataBundle* data, MessageBundle &trackMessages, const std::array<DetectorStateMachine, 2> &detectorStateMachines)
@@ -353,11 +364,11 @@ std::shared_ptr<Menu> createAppMenu(DetectorConfiguration &cfg, DisplayLcd *lcd,
 		false, 
 		"Real", "REAL",
 		"Simulated", "SIM",
-		[&cfg]() { saveConfiguration(&cfg); }
+		[&cfg]() { saveConfiguration(&cfg); updateAllMenuVisibility(cfg); }
 	);
 	std::string degF("\xDF" "F", 2);
 	std::string degC("\xDF" "C", 2);
-	auto menuMinTemperature = std::make_shared<MenuNumberDial>(
+	menuMinTemperature = std::make_shared<MenuNumberDial>(
 		"Minimum Temp",
 		[&cfg]() { return getMinTemperature(&cfg); },
 		[&cfg](int16_t val) { setMinTemperature(&cfg, val); },
@@ -368,7 +379,7 @@ std::shared_ptr<Menu> createAppMenu(DetectorConfiguration &cfg, DisplayLcd *lcd,
 		cfg.temperatureUnitsF ? degF : degC,
 		[&cfg]() { saveConfiguration(&cfg); }
 	);
-	auto menuMaxTemperature = std::make_shared<MenuNumberDial>(
+	menuMaxTemperature = std::make_shared<MenuNumberDial>(
 		"Maximum Temp",
 		[&cfg]() { return getMaxTemperature(&cfg); },
 		[&cfg](int16_t val) { setMaxTemperature(&cfg, val); },
@@ -385,10 +396,10 @@ std::shared_ptr<Menu> createAppMenu(DetectorConfiguration &cfg, DisplayLcd *lcd,
 		false, 
 		"Fahrenheit", degF,
 		"Celsius", degC, 
-		[&cfg, degF, degC, menuMinTemperature, menuMaxTemperature]() {
+		[&cfg, degF, degC]() {
 			saveConfiguration(&cfg);
-			std::static_pointer_cast<MenuNumberDial>(menuMinTemperature)->setUnits(cfg.temperatureUnitsF ? degF : degC);
-			std::static_pointer_cast<MenuNumberDial>(menuMaxTemperature)->setUnits(cfg.temperatureUnitsF ? degF : degC);
+			if (menuMinTemperature) std::static_pointer_cast<MenuNumberDial>(menuMinTemperature)->setUnits(cfg.temperatureUnitsF ? degF : degC);
+			if (menuMaxTemperature) std::static_pointer_cast<MenuNumberDial>(menuMaxTemperature)->setUnits(cfg.temperatureUnitsF ? degF : degC);
 		}
 	);
 
