@@ -387,11 +387,11 @@ int main() {
 		{ false, false, false, "" },
 		{ true,  false, false, "AXLES:#axles:3" },
 		{ false, true,  false, "SPEED:#speed:3" },
-		{ false, false, true,  "LEN:#length:5" },
+		{ false, false, true,  "LENGTH:#length:5" },
 		{ true,  true,  false, "AXLES:#axles:3  SPEED:#speed:3" },
 		{ true,  false, true,  "AXLES:#axles:3  LEN:#length:5" },
 		{ false, true,  true,  "SPEED:#speed:3  LEN:#length:5" },
-		{ true,  true,  true,  "A:#axles:3 S:#speed:3 L:#length:5" },
+		{ true,  true,  true,  "A:#axles:-3 S:#speed:-3 L:#length:-5" },
 	};
 
 	for (const auto& c : dispCombos) {
@@ -427,7 +427,7 @@ int main() {
 
 		std::string outDisp;
 		transformMessage(mb.exitCleanDisplayMsg, outDisp, dcfg, rd, 0, false, &mb);
-		std::string expectedAll3 = "Track 1\nNO DEFECTS\nA:124 S: 45 L: 5420";
+		std::string expectedAll3 = "Track 1\nNO DEFECTS\nA:124 S:45  L:5420 ";
 		assertLength(outDisp == expectedAll3, "Rendered display with all 3 enabled", outDisp, expectedAll3);
 
 		// Spoken message includes "length #length" after speed

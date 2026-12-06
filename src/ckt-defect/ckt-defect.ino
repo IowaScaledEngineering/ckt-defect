@@ -597,6 +597,11 @@ clrTestPoint(TP2);
 					Serial.print(" (");
 					Serial.print(data[i].lengthFloat);
 					Serial.println(")");
+					Serial.print("Duration: ");
+					Serial.print(durationMicros / 1000000.0, 3);
+					Serial.print(" s (");
+					Serial.print(durationMicros);
+					Serial.println(" us)");
 				}
 			}
 

@@ -636,7 +636,7 @@ void setDefaultMessages(MessageBundle& trackMessages, const DetectorConfiguratio
 	tmpDispMessage = "";
 	if(cfg.axleEnable && cfg.speedEnable && cfg.lengthEnable)
 	{
-		tmpDispMessage = "A:#axles:3 S:#speed:3 L:#length:5";
+		tmpDispMessage = "A:#axles:-3 S:#speed:-3 L:#length:-5";
 	}
 	else
 	{
@@ -656,9 +656,12 @@ void setDefaultMessages(MessageBundle& trackMessages, const DetectorConfiguratio
 		{
 			if(!tmpDispMessage.empty())
 			{
-				tmpDispMessage += "  ";
+				tmpDispMessage += "  LEN:#length:5";
 			}
-			tmpDispMessage += "LEN:#length:5";
+			else
+			{
+				tmpDispMessage = "LENGTH:#length:5";
+			}
 		}
 	}
 
