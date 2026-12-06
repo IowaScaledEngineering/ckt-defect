@@ -79,12 +79,13 @@ class MenuVocabStatus : public Menu
 private:
 	const DetectorConfiguration &cfg;
 	const MessageBundle &trackMessages;
+	size_t requiredWordCount = 0;
 
 public:
 	MenuVocabStatus(const std::string &name, const DetectorConfiguration &c, const MessageBundle &msgs)
 		: Menu(name), cfg(c), trackMessages(msgs) {}
 
-	void onEnter() override { Menu::onEnter(); }
+	void onEnter() override;
 	MenuEvent update() override;
 };
 
