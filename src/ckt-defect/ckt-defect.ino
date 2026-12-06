@@ -679,6 +679,7 @@ clrTestPoint(TP2);
 			}
 		}
 
+		vTaskDelay(1);
 	}
 
 }

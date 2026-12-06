@@ -279,9 +279,9 @@ clrTestPoint(TP1);
 			break;  // Escape the while loop
 		}
 
-		if(PARSER_IDLE == parserState)
+		if(PARSER_IDLE == parserState || PARSER_WAIT == parserState)
 		{
-			vTaskDelay(10 / portTICK_PERIOD_MS);  // Block execution of this task for 10ms since we're not doing anything useful at the moment
+			vTaskDelay(10 / portTICK_PERIOD_MS);  // Block execution of this task for 10ms while idle or waiting for audio
 		}
 		
 	}
