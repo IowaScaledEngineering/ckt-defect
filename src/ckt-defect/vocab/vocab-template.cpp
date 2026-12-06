@@ -143,23 +143,50 @@ void vocabFindAvailable(std::vector<std::string>& vocabsAvailable)
 	free(fno);
 }
 
-// Helper function to perform pattern matching for WAV chunk headers using raw FatFs
-static bool fatFsFindChunk(FIL *wavFile, const char* chunkId)
+// Helper function to walk RIFF/WAVE sub-chunks starting at offset 12
+static bool fatFsFindChunk(FIL *wavFile, const char* chunkId, uint32_t *outChunkSize)
 {
-	char buffer[4];
+	uint8_t header[8];
 	UINT bytesRead;
-	
-	// Scan through file looking for 4-byte chunk identifier
-	while (f_read(wavFile, buffer, 4, &bytesRead) == FR_OK && bytesRead == 4)
+	FSIZE_t fileSize = f_size(wavFile);
+	FSIZE_t pos = 12; // First sub-chunk starts immediately after 12-byte RIFF/WAVE header
+
+	while (pos + 8 <= fileSize)
 	{
 		esp_task_wdt_reset();
 
-		if (memcmp(buffer, chunkId, 4) == 0)
+		if (f_lseek(wavFile, pos) != FR_OK)
 		{
-			return true;
+			return false;
 		}
-		// Step back 3 bytes to handle non-aligned pattern matches
-		f_lseek(wavFile, f_tell(wavFile) - 3);
+
+		if (f_read(wavFile, header, sizeof(header), &bytesRead) != FR_OK || bytesRead != sizeof(header))
+		{
+			return false;
+		}
+
+		uint32_t chunkSize =
+			static_cast<uint32_t>(header[4]) |
+			(static_cast<uint32_t>(header[5]) << 8) |
+			(static_cast<uint32_t>(header[6]) << 16) |
+			(static_cast<uint32_t>(header[7]) << 24);
+
+		if (memcmp(header, chunkId, 4) == 0)
+		{
+			if (outChunkSize)
+			{
+				*outChunkSize = chunkSize;
+			}
+			return true; // File pointer is positioned at byte 0 of chunk payload
+		}
+
+		// Skip chunk payload plus RIFF word-alignment pad byte if chunkSize is odd
+		uint64_t nextPos = static_cast<uint64_t>(pos) + 8ULL + static_cast<uint64_t>(chunkSize) + (chunkSize & 1U);
+		if (nextPos > fileSize)
+		{
+			return false;
+		}
+		pos = static_cast<FSIZE_t>(nextPos);
 	}
 	return false;
 }
@@ -177,45 +204,65 @@ bool validateWavFile(FIL *wavFile, const char* fileName, struct WavData *wavData
 	}
 
 	UINT bytesRead;
-	uint16_t channels;
-	uint16_t bitsPerSample;
-	uint32_t sampleRate;
-	uint32_t wavDataSize;
+	uint8_t riffHeader[12];
+	if (f_lseek(wavFile, 0) != FR_OK ||
+	    f_read(wavFile, riffHeader, sizeof(riffHeader), &bytesRead) != FR_OK ||
+	    bytesRead != sizeof(riffHeader) ||
+	    memcmp(riffHeader, "RIFF", 4) != 0 ||
+	    memcmp(riffHeader + 8, "WAVE", 4) != 0)
+	{
+		Serial.print("! Not a valid WAV file: ");
+		Serial.println(fileName);
+		return false;
+	}
 
-	f_lseek(wavFile, 0);
-
-	if(!fatFsFindChunk(wavFile, "fmt "))
+	uint32_t fmtSize = 0;
+	if(!fatFsFindChunk(wavFile, "fmt ", &fmtSize) || fmtSize < 16)
 	{
 		Serial.print("! No fmt section: ");
 		Serial.println(fileName);
 		return false;
 	}
 
-	// Seek to number of channels offset (skip 4 bytes chunk size + 2 bytes format tag)
-	f_lseek(wavFile, f_tell(wavFile) + 6);
-	f_read(wavFile, &channels, 2, &bytesRead);
+	uint8_t fmtBuf[16];
+	if (f_read(wavFile, fmtBuf, sizeof(fmtBuf), &bytesRead) != FR_OK || bytesRead != sizeof(fmtBuf))
+	{
+		Serial.print("! Truncated fmt section: ");
+		Serial.println(fileName);
+		return false;
+	}
 
-	if(channels > 1)
+	uint16_t audioFormat = static_cast<uint16_t>(fmtBuf[0]) | (static_cast<uint16_t>(fmtBuf[1]) << 8);
+	if(1 != audioFormat)
+	{
+		Serial.print("! Not PCM: ");
+		Serial.println(fileName);
+		return false;
+	}
+
+	uint16_t channels = static_cast<uint16_t>(fmtBuf[2]) | (static_cast<uint16_t>(fmtBuf[3]) << 8);
+	if(1 != channels)
 	{
 		Serial.print("! Not mono: ");
 		Serial.println(fileName);
 		return false;
 	}
 
-	f_read(wavFile, &sampleRate, 4, &bytesRead);
+	uint32_t sampleRate =
+		static_cast<uint32_t>(fmtBuf[4]) |
+		(static_cast<uint32_t>(fmtBuf[5]) << 8) |
+		(static_cast<uint32_t>(fmtBuf[6]) << 16) |
+		(static_cast<uint32_t>(fmtBuf[7]) << 24);
 	wavData->sampleRate = sampleRate;
 
-	if((8000 != sampleRate) && (16000 != sampleRate) && (32000 != sampleRate) && (44100 != sampleRate))
+	if(16000 != sampleRate)
 	{
 		Serial.print("! Incorrect sample rate: ");
 		Serial.println(fileName);
 		return false;
 	}
 
-	// Seek to bits per sample (skip 6 bytes: ByteRate [4], BlockAlign [2])
-	f_lseek(wavFile, f_tell(wavFile) + 6);
-	f_read(wavFile, &bitsPerSample, 2, &bytesRead);
-
+	uint16_t bitsPerSample = static_cast<uint16_t>(fmtBuf[14]) | (static_cast<uint16_t>(fmtBuf[15]) << 8);
 	if(16 != bitsPerSample)
 	{
 		Serial.print("! Not 16-bit: ");
@@ -223,16 +270,22 @@ bool validateWavFile(FIL *wavFile, const char* fileName, struct WavData *wavData
 		return false;
 	}
 
-	if(!fatFsFindChunk(wavFile, "data"))
+	uint32_t wavDataSize = 0;
+	if(!fatFsFindChunk(wavFile, "data", &wavDataSize))
 	{
 		Serial.print("! No data section: ");
 		Serial.println(fileName);
 		return false;
 	}
 
-	f_read(wavFile, &wavDataSize, 4, &bytesRead);
+	FSIZE_t dataStart = f_tell(wavFile);
+	FSIZE_t fileSize = f_size(wavFile);
+	if (dataStart < fileSize && wavDataSize > (fileSize - dataStart))
+	{
+		wavDataSize = static_cast<uint32_t>(fileSize - dataStart);
+	}
 	wavData->wavDataSize = wavDataSize;
-	wavData->dataStartPosition = f_tell(wavFile);
+	wavData->dataStartPosition = dataStart;
 
 	return true;
 }
@@ -330,19 +383,16 @@ bool loadExternalVocab(DisplayLcd *lcd, const std::string& vocabSelected, const 
 
 			if (isValid)
 			{
-				if (wavData.sampleRate == 16000)
-				{
-					DWORD startCluster = wavFile->obj.sclust;
+				DWORD startCluster = wavFile->obj.sclust;
 
-					Serial.print("+ Adding external WAV: ");
-					Serial.println(fullPath.c_str());
+				Serial.print("+ Adding external WAV: ");
+				Serial.println(fullPath.c_str());
 
-					uint32_t t3 = micros();
-					vocab.push_back(new SdSound(fullPath, wavData.wavDataSize, wavData.dataStartPosition, wavData.sampleRate, startCluster));
-					pushTime += (micros() - t3);
-					loadedCount++;
-					justLoaded = true;
-				}
+				uint32_t t3 = micros();
+				vocab.push_back(new SdSound(fullPath, wavData.wavDataSize, wavData.dataStartPosition, wavData.sampleRate, startCluster));
+				pushTime += (micros() - t3);
+				loadedCount++;
+				justLoaded = true;
 			}
 			f_close(wavFile);
 		}
