@@ -226,6 +226,12 @@ void DisplayLcd::print(const char *str)
 		
 		// Internal cursor state must advance in tandem with the processed string element
 		advanceCursor();
+		if (_cursorX == 0 && inTransaction) {
+			// Close the I2C transaction on row wrap so the next character re-issues
+			// gotoxySendCmd() for the non-contiguous HD44780 DDRAM row offset
+			endTransmission();
+			inTransaction = false;
+		}
 		str++;
 	}
 
