@@ -347,30 +347,36 @@ bool loadExternalVocab(DisplayLcd *lcd, const std::string& vocabSelected, const 
 			f_close(wavFile);
 		}
 
-		char szBuf[32];
-		snprintf(szBuf, sizeof(szBuf), "Loading WAV %*u/%u", width, (unsigned int)(loadedCount), (unsigned int)totalWords);
-		lcd->gotoxy(0, 0);
-		lcd->print(szBuf);
-		lcd->gotoxy(0, 1);
-		if (justLoaded)
+		if (lcd)
 		{
-			lcd->print(centerString(word, 20));
+			char szBuf[32];
+			snprintf(szBuf, sizeof(szBuf), "Loading WAV %*u/%u", width, (unsigned int)(loadedCount), (unsigned int)totalWords);
+			lcd->gotoxy(0, 0);
+			lcd->print(szBuf);
+			lcd->gotoxy(0, 1);
+			if (justLoaded)
+			{
+				lcd->print(centerString(word, 20));
+			}
 		}
 	}
 
 	free(wavFile);
 
-	lcd->gotoxy(0, 1);
-	lcd->print(std::string(20, ' '));
-	lcd->gotoxy(0, 2);
-	if (loadedCount > 0)
+	if (lcd)
 	{
-		std::string usingStr = "Using " + vocabSelected;
-		lcd->print(usingStr.substr(0, 20));
-	}
-	else
-	{
-		lcd->print("Using Internal Vocab");
+		lcd->gotoxy(0, 1);
+		lcd->print(std::string(20, ' '));
+		lcd->gotoxy(0, 2);
+		if (loadedCount > 0)
+		{
+			std::string usingStr = "Using " + vocabSelected;
+			lcd->print(usingStr.substr(0, 20));
+		}
+		else
+		{
+			lcd->print("Using Internal Vocab");
+		}
 	}
 
 	uint32_t totalDuration = millis() - totalStartTime;
