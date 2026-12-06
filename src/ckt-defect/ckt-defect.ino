@@ -524,46 +524,80 @@ clrTestPoint(TP2);
 			axleStateMachines[i].update();
 
 			if(AxleState::RESET == axleStateMachines[i].getCurrentState())
+			{
 				axleReset(i);
-
-			else if(AxleState::TIMEOUT == axleStateMachines[i].getCurrentState())
+			}
+			else
 			{
-				// Calculate exit speed
-				data[i].speedFloatExit = (cfg.speedScale / 10.0) * SPEED_COEF / (axleGetExitDeltaMicros(i));
-				if(!cfg.speedTypeEnter)
+				if((axleGetDirection(i) > 0) && (0 == data[i].direction))
 				{
-					// Overwrite speed with exit speed
-					data[i].speed = data[i].speedFloatExit + 0.5;
+					// Save direction
+					data[i].direction = axleGetDirection(i);
 				}
-			}
 
-			if((axleGetDirection(i) > 0) && (0 == data[i].direction))
-			{
-				// Save direction
-				data[i].direction = axleGetDirection(i);
-			}
+				if((axleGetEntranceDeltaMicros(i) > 0) && (0 == data[i].speed))
+				{
+					// Calculate entrance speed
+					data[i].speedFloatEnter = (cfg.speedScale / 10.0) * SPEED_COEF / (axleGetEntranceDeltaMicros(i));
+					data[i].speed = data[i].speedFloatEnter + 0.5;
+				}
 
-			if((axleGetEntranceDeltaMicros(i) > 0) && (0 == data[i].speed))
-			{
-				// Calculate entrance speed
-				data[i].speedFloatEnter = (cfg.speedScale / 10.0) * SPEED_COEF / (axleGetEntranceDeltaMicros(i));
-				data[i].speed = data[i].speedFloatEnter + 0.5;
-			}
-			
-			if(AxleState::TIMEOUT == axleStateMachines[i].getCurrentState())
-			{
-				// Print some data if leaving timeout state (-> reset)
-				Serial.print("Track ");
-				Serial.println((char)('A' + i));
-				Serial.print("Total Axles: ");
-				Serial.println(data[i].totalAxles);
-				Serial.print("Speed: ");
-				Serial.print(data[i].speed);
-				Serial.print(" (");
-				Serial.print(data[i].speedFloatEnter);
-				Serial.print(" --> ");
-				Serial.print(data[i].speedFloatExit);
-				Serial.println(")");
+				if(AxleState::TIMEOUT == axleStateMachines[i].getCurrentState())
+				{
+					// Calculate exit speed
+					unsigned long exitDelta = axleGetExitDeltaMicros(i);
+					if(exitDelta > 0)
+					{
+						data[i].speedFloatExit = (cfg.speedScale / 10.0) * SPEED_COEF / exitDelta;
+						if(!cfg.speedTypeEnter)
+						{
+							// Overwrite speed with exit speed
+							data[i].speed = data[i].speedFloatExit + 0.5;
+						}
+					}
+					else
+					{
+						data[i].speedFloatExit = 0;
+					}
+
+					// Calculate train length using average of entrance and exit speed
+					// Fall back to entrance speed if exit speed wasn't measured
+					double avgSpeed = 0.0;
+					if(data[i].speedFloatEnter > 0.0f && data[i].speedFloatExit > 0.0f)
+					{
+						avgSpeed = (data[i].speedFloatEnter + data[i].speedFloatExit) * 0.5;
+					}
+					else if(data[i].speedFloatEnter > 0.0f)
+					{
+						avgSpeed = data[i].speedFloatEnter;
+					}
+					else if(data[i].speedFloatExit > 0.0f)
+					{
+						avgSpeed = data[i].speedFloatExit;
+					}
+
+					unsigned long durationMicros = axleGetLatestAxleTime(i) - axleGetFirstAxleTime(i);
+					data[i].lengthFloat = static_cast<float>(avgSpeed * LENGTH_COEF * static_cast<double>(durationMicros));
+					data[i].length = static_cast<uint32_t>(data[i].lengthFloat + 0.5f);
+
+					// Print some data if leaving timeout state (-> reset)
+					Serial.print("Track ");
+					Serial.println((char)('A' + i));
+					Serial.print("Total Axles: ");
+					Serial.println(data[i].totalAxles);
+					Serial.print("Speed: ");
+					Serial.print(data[i].speed);
+					Serial.print(" (");
+					Serial.print(data[i].speedFloatEnter);
+					Serial.print(" --> ");
+					Serial.print(data[i].speedFloatExit);
+					Serial.println(")");
+					Serial.print("Length: ");
+					Serial.print(data[i].length);
+					Serial.print(" (");
+					Serial.print(data[i].lengthFloat);
+					Serial.println(")");
+				}
 			}
 
 			//  Finally, update the main detector state machine

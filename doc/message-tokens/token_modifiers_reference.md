@@ -184,12 +184,13 @@ All string replacement tokens are processed by `formatStringField()`:
 
 ---
 
-#### 2.4.3 Integer Numeric Tokens (`#axle`, `#axles`, `#speed`, `#temp`)
+#### 2.4.3 Integer Numeric Tokens (`#axle`, `#axles`, `#speed`, `#length`, `#temp`)
 
 * **Tokens:**
   * `#axle` — Axle count where the defect was detected (`data.axleCount`).
   * `#axles` — Total axles counted for the entire train (`data.totalAxles`).
-  * `#speed` — Train speed in miles per hour (`data.speed`).
+  * `#speed` — Train speed in miles per hour or kilometers per hour (`data.speed`).
+  * `#length` — Estimated train length in feet (when MPH) or meters (when KPH) (`data.length`).
   * `#temp` — Ambient temperature rounded to nearest integer (`TemperatureManager::getInstance()->getTemperature() + 0.5`).
 * **Syntax:** `#token` or `#token[:[±]N]`
 * **Default:** `N = 1`
@@ -211,6 +212,9 @@ All string replacement tokens are processed by `formatStringField()`:
 | `#speed` | 45 | `"45"` | `"4 5"` |
 | `#speed:3` | 45 | `" 45"` | `"4 5"` |
 | `#speed:-3` | 45 | `"45 "` | `"4 5"` |
+| `#length` | 5420 | `"5420"` | `"5 4 2 0"` |
+| `#length:5` | 5420 | `" 5420"` | `"5 4 2 0"` |
+| `#length:-5` | 5420 | `"5420 "` | `"5 4 2 0"` |
 | `#temp` | 72 | `"72"` | `"7 2"` |
 | `#temp:3` | 72 | `" 72"` | `"7 2"` |
 
@@ -503,7 +507,8 @@ Below is the complete catalog of all 27 test cases and the features they verify:
 | **`#rail`** | Stage 1 | `:[±]N` | Verbatim | Evaluates odd/even rail index against `North/South` slash string. | Inserts defect rail side. |
 | **`#axle`** | Stage 1 | `:[±]N` | `1` | Displays padded number; speaks individual digits (`breakDigits=true`). | Inserts defect axle index. |
 | **`#axles`** | Stage 1 | `:[±]N` | `1` | Displays padded number; speaks individual digits (`breakDigits=true`). | Inserts total train axle count. |
-| **`#speed`** | Stage 1 | `:[±]N` | `1` | Displays padded number; speaks individual digits (`breakDigits=true`). | Inserts train speed (mph). |
+| **`#speed`** | Stage 1 | `:[±]N` | `1` | Displays padded number; speaks individual digits (`breakDigits=true`). | Inserts train speed (mph/kph). |
+| **`#length`** | Stage 1 | `:[±]N` | `1` | Displays padded number; speaks individual digits (`breakDigits=true`). | Inserts estimated train length (ft/m). |
 | **`#temp`** | Stage 1 | `:[±]N` | `1` | Displays padded number; speaks individual digits (`breakDigits=true`). | Inserts ambient temperature (°F/°C). |
 | **`#defectlist`** | Stage 1 | `#defectlist`| — | Aggregates all detected defect detail strings. | Inserts exit summary defect catalog. |
 | **`#tone`** | Stage 2 | `[=M[,N]]` | `10,1` | Decisecs duration $M$ (default 1.0s), attenuation $N$ ($1/2^N$, default 50%). | Generates synthetic 1 kHz alert tone. |

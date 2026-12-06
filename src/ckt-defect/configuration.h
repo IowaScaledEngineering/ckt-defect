@@ -144,6 +144,9 @@ struct DetectorConfiguration {
 	uint16_t                 speedScale;                          // @bits: 10 (Units = deciscale)
 	bool                     tooSlowInExitMsg;                    // True = in exit message, False = standalone message
 
+	// Length
+	bool                     lengthEnable;                        // Enable for built-in messages
+
 	// Other
 	uint8_t                  detectorTimeout;                     // @bits: 5 (Units = seconds)
 	uint8_t                  summaryDisplayTime;                  // @bits: 6 (Units = seconds)

@@ -122,6 +122,8 @@ def test_round_trip():
         "speedTypeEnter": True,
         "minSpeed": 10,
         "speedScale": 871,
+        "tooSlowInExitMsg": False,
+        "lengthEnable": False,
         "detectorTimeout": 5,
         "summaryDisplayTime": 7,
         "msgRepeatTimeout": 30,

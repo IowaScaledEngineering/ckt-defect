@@ -173,6 +173,20 @@ maxDefects = 3
 #       #speed:3         -> " 45"
 #       #speed:-3        -> "45 "
 #
+#   #length[:W]
+#     Inserts the estimated train length (in feet if speed units are MPH,
+#     or meters if speed units are KPH), approximated from entrance/exit speed
+#     and total transit time.
+#     - Voice: Digits broken out individually (e.g. 5420 -> "5 4 2 0").
+#     - Display: Decimal integer (e.g. "5420").
+#     Options:
+#       :W    Field width constraint for LCD display (same as #axle).
+#             Positive W (+W): Right-aligned with leading spaces.
+#             Negative W (-W): Left-aligned with trailing spaces.
+#     Examples:
+#       #length:5        -> " 5420"
+#       #length:-5       -> "5420 "
+#
 #   #temp[:W]
 #     Inserts the temperature rounded to the nearest integer degree.
 #     - Voice: Spoken digits (e.g. 72 -> "7 2"; negative temperatures speak "minus 5").

@@ -235,6 +235,11 @@ unsigned long axleGetExitDeltaMicros(uint32_t track)
 	return exitDeltaMicros[track];
 }
 
+unsigned long axleGetFirstAxleTime(uint32_t track)
+{
+	return firstAxleTime[track];
+}
+
 unsigned long axleGetLatestAxleTime(uint32_t track)
 {
 	return currentAxleTime[track];

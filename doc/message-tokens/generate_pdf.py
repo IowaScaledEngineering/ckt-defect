@@ -326,9 +326,16 @@ def build_pdf(filename=DEFAULT_PDF):
         [
             Paragraph("<b><code>#speed</code></b>", table_cell_bold),
             Paragraph("<code>:[±]N</code><br/><i>(def: 1)</i>", table_cell_code),
-            Paragraph("<code>data.speed</code><br/>(train speed mph, int)", table_cell_style),
+            Paragraph("<code>data.speed</code><br/>(train speed mph/kph, int)", table_cell_style),
             Paragraph("<code>#speed:3</code> with 45 $\\to$ <code>\" 45\"</code><br/><code>#speed:-3</code> $\\to$ <code>\"45 \"</code>", table_cell_code),
             Paragraph("Padding ignored; digits split:<br/><code>\"4 5\"</code>", table_cell_code)
+        ],
+        [
+            Paragraph("<b><code>#length</code></b>", table_cell_bold),
+            Paragraph("<code>:[±]N</code><br/><i>(def: 1)</i>", table_cell_code),
+            Paragraph("<code>data.length</code><br/>(est. length ft/m, uint32)", table_cell_style),
+            Paragraph("<code>#length:5</code> with 5420 $\\to$ <code>\" 5420\"</code><br/><code>#length:-5</code> $\\to$ <code>\"5420 \"</code>", table_cell_code),
+            Paragraph("Padding ignored; digits split:<br/><code>\"5 4 2 0\"</code>", table_cell_code)
         ],
         [
             Paragraph("<b><code>#temp</code></b>", table_cell_bold),
@@ -570,7 +577,7 @@ def build_pdf(filename=DEFAULT_PDF):
 
     elements.append(Paragraph("5. Unit Test Suite Matrix (<code>src/test/messages/test_messages.cpp</code>)", h1_style))
     elements.append(Paragraph(
-        "Standalone verification using mock Arduino/FreeRTOS/NVS headers. All 27 tests pass with 100% coverage (<code>./run</code>).",
+        "Standalone verification using mock Arduino/FreeRTOS/NVS headers. All 31 transform tests pass with 100% coverage (<code>./run</code>).",
         body_style
     ))
 
@@ -606,12 +613,16 @@ def build_pdf(filename=DEFAULT_PDF):
         (19, "#direction", "", "Display", "Undefined direction (direction = 0) returns empty string"),
         (20, "#direction", "", "Display", "Out-of-bounds direction (direction = 12) returns empty string"),
         (21, "#speed", "4 5", "Spoken", "Spoken speed: splits digits (45 -> \"4 5\")"),
-        (22, "#temp", "72", "Display", "Display temperature from TemperatureManager"),
-        (23, "#defectlist", "HOT_BOX DRAG_EQ", "Display", "Defect list concatenation with space separator"),
-        (24, "milepost #milepost speed #speed:3 mph", "milepost 346.9 speed  45 mph", "Display", "Compound sentence with mixed tokens and modifiers"),
-        (25, "Axles:#axles", "Axles:124", "Display", "Adjacent literal text and token"),
-        (26, "Axles:#axles\\Speed:#speed", "Axles:124\\nSpeed:45", "Display", "Single backslash converted to LCD newline"),
-        (27, "Axles:\\\\#axles", "Axles:\\124", "Display", "Double backslash escaped to literal backslash")
+        (22, "#length", "5 4 2 0", "Spoken", "Spoken train length: splits digits (5420 -> \"5 4 2 0\")"),
+        (23, "#length", "5420", "Display", "Display train length (compact)"),
+        (24, "#length:5", " 5420", "Display", "Right-aligned train length in 5-column field"),
+        (25, "#length:-5", "5420 ", "Display", "Left-aligned train length in 5-column field"),
+        (26, "#temp", "72", "Display", "Display temperature from TemperatureManager"),
+        (27, "#defectlist", "HOT_BOX DRAG_EQ", "Display", "Defect list concatenation with space separator"),
+        (28, "milepost #milepost speed #speed:3 mph", "milepost 346.9 speed  45 mph", "Display", "Compound sentence with mixed tokens and modifiers"),
+        (29, "Axles:#axles", "Axles:124", "Display", "Adjacent literal text and token"),
+        (30, "Axles:#axles\\Speed:#speed", "Axles:124\\nSpeed:45", "Display", "Single backslash converted to LCD newline"),
+        (31, "Axles:\\\\#axles", "Axles:\\124", "Display", "Double backslash escaped to literal backslash")
     ]
 
     for t_num, inp, exp, mode, feat in test_cases_data:
@@ -704,12 +715,12 @@ def build_pdf(filename=DEFAULT_PDF):
             Paragraph("Defect axle location / Total train axle count", test_cell_style)
         ],
         [
-            Paragraph("<code>#speed</code>, <code>#temp</code>", test_cell_code),
+            Paragraph("<code>#speed</code>, <code>#length</code>, <code>#temp</code>", test_cell_code),
             Paragraph("Stage 1", test_cell_style),
             Paragraph("<code>:[±]N</code>", test_cell_code),
             Paragraph("<code>1</code>", test_cell_style),
             Paragraph("Digits split if spoken; padded if display", test_cell_style),
-            Paragraph("Train speed (mph) / Ambient temperature", test_cell_style)
+            Paragraph("Train speed (mph/kph) / Length (ft/m) / Ambient temp", test_cell_style)
         ],
         [
             Paragraph("<code>#defectlist</code>", test_cell_code),

@@ -52,6 +52,10 @@ const std::vector<TestCase> testCases = {
 	{ "#direction", "", false, 0, 0 },
 	{ "#direction", "", false, 0, 12 },
 	{ "#speed", "4 5", true, 0, 0 },
+	{ "#length", "5 4 2 0", true, 0, 0 },
+	{ "#length", "5420", false, 0, 0 },
+	{ "#length:5", " 5420", false, 0, 0 },
+	{ "#length:-5", "5420 ", false, 0, 0 },
 	{ "#temp", "72", false, 0, 0 },
 	{ "#defectlist", "HOT_BOX DRAG_EQ", false, 0, 0 },
 	{ "milepost #milepost speed #speed:3 mph", "milepost 346.9 speed  45 mph", false, 0, 0 },
@@ -72,6 +76,7 @@ int main() {
 	data.axleCount = 4;
 	data.totalAxles = 124;
 	data.speed = 45;
+	data.length = 5420;
 	data.defects = {"HOT_BOX", "DRAG_EQ"};
 
 	int passed = 0;
@@ -350,6 +355,135 @@ int main() {
 	          << ANSI_RESET << std::endl;
 
 	if (tooSlowFailed > 0) failed++;
+
+	std::cout << "\n========================================" << std::endl;
+	std::cout << "RUNNING TRAIN LENGTH TESTS              " << std::endl;
+	std::cout << "========================================" << std::endl;
+
+	int lengthPassed = 0;
+	int lengthFailed = 0;
+
+	auto assertLength = [&](bool condition, const std::string& desc, const std::string& actual, const std::string& expected) {
+		std::cout << desc << " -> ";
+		if (condition) {
+			std::cout << ANSI_GREEN << "PASS" << ANSI_RESET << "\n";
+			lengthPassed++;
+		} else {
+			std::cout << ANSI_RED << "FAIL" << ANSI_RESET << "\n";
+			std::cout << "  Expected: \"" << expected << "\"\n";
+			std::cout << "  Actual  : \"" << actual << "\"\n";
+			lengthFailed++;
+		}
+	};
+
+	// Verify all 8 combinations of (axleEnable, speedEnable, lengthEnable) for 3rd LCD line
+	struct DispCombo {
+		bool axle;
+		bool speed;
+		bool length;
+		std::string expectedLine3;
+	};
+	const std::vector<DispCombo> dispCombos = {
+		{ false, false, false, "" },
+		{ true,  false, false, "AXLES:#axles:3" },
+		{ false, true,  false, "SPEED:#speed:3" },
+		{ false, false, true,  "LEN:#length:5" },
+		{ true,  true,  false, "AXLES:#axles:3  SPEED:#speed:3" },
+		{ true,  false, true,  "AXLES:#axles:3  LEN:#length:5" },
+		{ false, true,  true,  "SPEED:#speed:3  LEN:#length:5" },
+		{ true,  true,  true,  "A:#axles:3 S:#speed:3 L:#length:5" },
+	};
+
+	for (const auto& c : dispCombos) {
+		DetectorConfiguration dcfg{};
+		dcfg.trackNameEnable = true;
+		dcfg.trackName[0] = "Track 1";
+		dcfg.axleEnable = c.axle;
+		dcfg.speedEnable = c.speed;
+		dcfg.lengthEnable = c.length;
+		MessageBundle mb;
+		setDefaultMessages(mb, dcfg);
+		std::string expectedDisp = "#track\\NO DEFECTS\\" + c.expectedLine3;
+		std::string desc = std::string("Display combo (A=") + (c.axle ? "1" : "0") +
+		                   ",S=" + (c.speed ? "1" : "0") + ",L=" + (c.length ? "1" : "0") + ")";
+		assertLength(mb.exitCleanDisplayMsg == expectedDisp, desc, mb.exitCleanDisplayMsg, expectedDisp);
+	}
+
+	// Verify rendered 20-char widths when all 3 are enabled vs 2 enabled
+	{
+		DetectorConfiguration dcfg{};
+		dcfg.trackNameEnable = true;
+		dcfg.trackName[0] = "Track 1";
+		dcfg.axleEnable = true;
+		dcfg.speedEnable = true;
+		dcfg.lengthEnable = true;
+		MessageBundle mb;
+		setDefaultMessages(mb, dcfg);
+
+		DataBundle rd{};
+		rd.totalAxles = 124;
+		rd.speed = 45;
+		rd.length = 5420;
+
+		std::string outDisp;
+		transformMessage(mb.exitCleanDisplayMsg, outDisp, dcfg, rd, 0, false, &mb);
+		std::string expectedAll3 = "Track 1\nNO DEFECTS\nA:124 S: 45 L: 5420";
+		assertLength(outDisp == expectedAll3, "Rendered display with all 3 enabled", outDisp, expectedAll3);
+
+		// Spoken message includes "length #length" after speed
+		std::string outSpoken;
+		transformMessage(mb.exitCleanMsg, outSpoken, dcfg, rd, 0, true, &mb);
+		assertLength(outSpoken.find("total axles 1 2 4 train speed 4 5 length 5 4 2 0") != std::string::npos,
+		             "Spoken message order: axles, speed, length", outSpoken,
+		             "contains total axles 1 2 4 train speed 4 5 length 5 4 2 0");
+
+		// getUniqueWords includes "length" when lengthEnable = true
+		std::vector<std::string> uWords = getUniqueWords(mb, dcfg);
+		bool hasLen = (std::find(uWords.begin(), uWords.end(), "length") != uWords.end());
+		assertLength(hasLen, "getUniqueWords includes 'length' when enabled", hasLen ? "true" : "false", "true");
+
+		// Suppress length with speed when tooSlowInExitMsg = true
+		dcfg.tooSlowInExitMsg = true;
+		setDefaultMessages(mb, dcfg);
+		assertLength(mb.exitCleanMsg.find("#tooslow[train speed #speed length #length]") != std::string::npos,
+		             "tooSlowInExitMsg wraps both speed and length", mb.exitCleanMsg,
+		             "contains #tooslow[train speed #speed length #length]");
+
+		rd.tooSlow = false;
+		transformMessage(mb.exitCleanMsg, outSpoken, dcfg, rd, 0, true, &mb);
+		assertLength(outSpoken.find("train speed 4 5 length 5 4 2 0") != std::string::npos,
+		             "tooSlowInExitMsg=true normal speed expands speed and length", outSpoken,
+		             "contains train speed 4 5 length 5 4 2 0");
+
+		rd.tooSlow = true;
+		transformMessage(mb.exitCleanMsg, outSpoken, dcfg, rd, 0, true, &mb);
+		assertLength(outSpoken.find("train 2 slow") != std::string::npos &&
+		             outSpoken.find("speed") == std::string::npos &&
+		             outSpoken.find("length") == std::string::npos,
+		             "tooSlowInExitMsg=true when slow suppresses both speed and length", outSpoken,
+		             "contains train 2 slow, no speed, no length");
+
+		// Speed disabled, length enabled, tooSlowInExitMsg = true
+		dcfg.speedEnable = false;
+		setDefaultMessages(mb, dcfg);
+		assertLength(mb.exitCleanMsg.find("#tooslow[length #length]") != std::string::npos,
+		             "tooSlowInExitMsg wraps length alone when speed disabled", mb.exitCleanMsg,
+		             "contains #tooslow[length #length]");
+
+		rd.tooSlow = true;
+		transformMessage(mb.exitCleanMsg, outSpoken, dcfg, rd, 0, true, &mb);
+		assertLength(outSpoken.find("train 2 slow") != std::string::npos &&
+		             outSpoken.find("length") == std::string::npos,
+		             "tooSlowInExitMsg=true when slow suppresses length alone", outSpoken,
+		             "contains train 2 slow, no length");
+	}
+
+	std::cout << "\nTrain Length Test Summary: "
+	          << (lengthFailed == 0 ? ANSI_GREEN : ANSI_RED)
+	          << lengthPassed << " passed, " << lengthFailed << " failed."
+	          << ANSI_RESET << std::endl;
+
+	if (lengthFailed > 0) failed++;
 
 	return (failed == 0) ? 0 : 1;
 }

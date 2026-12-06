@@ -43,6 +43,13 @@ LICENSE:
 // 3280.84 ft/km
 #define SPEED_COEF (1'000'000.0 * 3600.0) / (12.0 * (cfg.speedUnitsMph ? 5280.0 : 3280.84))
 
+// Length Calculation
+//
+// Converts (speed in mph or kph) * (duration in us) -> length in feet (if mph) or meters (if kph)
+//   mph -> ft/us: 5280 ft/mi / (3600 s/hr * 1000000 us/s)
+//   kph -> m/us:  1000 m/km  / (3600 s/hr * 1000000 us/s)
+#define LENGTH_COEF ((cfg.speedUnitsMph ? 5280.0 : 1000.0) / (3600.0 * 1'000'000.0))
+
 #include <vector>
 #include <string>
 #include <cstdint>

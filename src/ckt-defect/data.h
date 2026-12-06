@@ -32,6 +32,8 @@ struct DataBundle {
 	uint16_t speed = 0;
 	float speedFloatEnter = 0;
 	float speedFloatExit = 0;
+	uint32_t length = 0;
+	float lengthFloat = 0;
 	uint8_t direction;
 
 	// Saved pre-transformed spoken message and display message for RPT playback

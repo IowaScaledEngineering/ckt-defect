@@ -329,13 +329,14 @@ void transformMessage(const std::string& inputMessage, std::string& outputMessag
 				i = tokenEnd;
 				continue;
 			}
-			else if ("#axle" == baseToken || "#axles" == baseToken || "#speed" == baseToken || "#temp" == baseToken)
+			else if ("#axle" == baseToken || "#axles" == baseToken || "#speed" == baseToken || "#length" == baseToken || "#temp" == baseToken)
 			{
 				int32_t val = 0;
-				if ("#axle" == baseToken)       val = data.axleCount;
-				else if ("#axles" == baseToken) val = data.totalAxles;
-				else if ("#speed" == baseToken) val = data.speed;
-				else if ("#temp" == baseToken)  val = TemperatureManager::getInstance()->getTemperature() + 0.5;
+				if ("#axle" == baseToken)        val = data.axleCount;
+				else if ("#axles" == baseToken)  val = data.totalAxles;
+				else if ("#speed" == baseToken)  val = data.speed;
+				else if ("#length" == baseToken) val = data.length;
+				else if ("#temp" == baseToken)   val = TemperatureManager::getInstance()->getTemperature() + 0.5;
 
 				int32_t n = 1;
 				if (colonPos != std::string::npos) 
@@ -596,20 +597,34 @@ void setDefaultMessages(MessageBundle& trackMessages, const DetectorConfiguratio
 		tmpMessage += " total axles #axles";
 	}
 
+	std::string speedLengthPart;
 	if(cfg.speedEnable)
 	{
-		if(cfg.tooSlowInExitMsg)
+		speedLengthPart += "train speed #speed";
+	}
+	if(cfg.lengthEnable)
+	{
+		if(!speedLengthPart.empty())
 		{
-			tmpMessage += " #tooslow[train speed #speed]";
+			speedLengthPart += " ";
+		}
+		speedLengthPart += "length #length";
+	}
+
+	if(cfg.tooSlowInExitMsg)
+	{
+		if(!speedLengthPart.empty())
+		{
+			tmpMessage += " #tooslow[" + speedLengthPart + "]";
 		}
 		else
 		{
-			tmpMessage += " train speed #speed";
+			tmpMessage += " #tooslow";
 		}
 	}
-	else if(cfg.tooSlowInExitMsg)
+	else if(!speedLengthPart.empty())
 	{
-		tmpMessage += " #tooslow";
+		tmpMessage += " " + speedLengthPart;
 	}
 
 	if(cfg.temperatureEnable)
@@ -619,17 +634,32 @@ void setDefaultMessages(MessageBundle& trackMessages, const DetectorConfiguratio
 
 	// Create display summary line
 	tmpDispMessage = "";
-	if(cfg.axleEnable)
+	if(cfg.axleEnable && cfg.speedEnable && cfg.lengthEnable)
 	{
-		tmpDispMessage += "AXLES:#axles:3";
+		tmpDispMessage = "A:#axles:3 S:#speed:3 L:#length:5";
 	}
-	if(cfg.speedEnable)
+	else
 	{
 		if(cfg.axleEnable)
 		{
-			tmpDispMessage += "  ";
+			tmpDispMessage += "AXLES:#axles:3";
 		}
-		tmpDispMessage += "SPEED:#speed:3";
+		if(cfg.speedEnable)
+		{
+			if(!tmpDispMessage.empty())
+			{
+				tmpDispMessage += "  ";
+			}
+			tmpDispMessage += "SPEED:#speed:3";
+		}
+		if(cfg.lengthEnable)
+		{
+			if(!tmpDispMessage.empty())
+			{
+				tmpDispMessage += "  ";
+			}
+			tmpDispMessage += "LEN:#length:5";
+		}
 	}
 
 	// Clean Exit Message

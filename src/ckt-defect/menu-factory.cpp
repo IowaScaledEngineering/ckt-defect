@@ -33,6 +33,7 @@ std::shared_ptr<Menu> menuMilepostEn;
 std::shared_ptr<Menu> menuTrackNameEn;
 std::shared_ptr<Menu> menuAxleEn;
 std::shared_ptr<Menu> menuSpeedEn;
+std::shared_ptr<Menu> menuLengthEn;
 std::shared_ptr<Menu> menuDirectionEn;
 std::shared_ptr<Menu> menuRailNameEn;
 std::shared_ptr<Menu> menuTemperatureEn;
@@ -138,6 +139,7 @@ void updateAllMenuVisibility(const DetectorConfiguration &cfg)
 		if (menuTrackNameEn) menuTrackNameEn->hide();
 		if (menuAxleEn) menuAxleEn->hide();
 		if (menuSpeedEn) menuSpeedEn->hide();
+		if (menuLengthEn) menuLengthEn->hide();
 		if (menuDirectionEn) menuDirectionEn->hide();
 		if (menuRailNameEn) menuRailNameEn->hide();
 		if (menuTemperatureEn) menuTemperatureEn->hide();
@@ -154,6 +156,7 @@ void updateAllMenuVisibility(const DetectorConfiguration &cfg)
 		if (menuTrackNameEn) menuTrackNameEn->unhide();
 		if (menuAxleEn) menuAxleEn->unhide();
 		if (menuSpeedEn) menuSpeedEn->unhide();
+		if (menuLengthEn) menuLengthEn->unhide();
 		if (menuDirectionEn) menuDirectionEn->unhide();
 		if (menuRailNameEn) menuRailNameEn->unhide();
 		if (menuTemperatureEn) menuTemperatureEn->unhide();
@@ -641,6 +644,13 @@ std::shared_ptr<Menu> createAppMenu(DetectorConfiguration &cfg, DisplayLcd *lcd,
 		"On", "ON", 
 		"Off", "OFF"
 	);
+	menuLengthEn = std::make_shared<MenuBoolSelector>(
+		"Include Length",
+		&cfg.lengthEnable, 
+		false, 
+		"On", "ON", 
+		"Off", "OFF"
+	);
 	menuDirectionEn = std::make_shared<MenuBoolSelector>(
 		"Include Direction",
 		&cfg.directionEnable, 
@@ -809,6 +819,7 @@ std::shared_ptr<Menu> createAppMenu(DetectorConfiguration &cfg, DisplayLcd *lcd,
 	menuTrackNameEn->setSaveCallback([&cfg, &trackMessages]() { saveConfiguration(&cfg); updateMessages(trackMessages, cfg); });
 	menuAxleEn->setSaveCallback([&cfg, &trackMessages]() { saveConfiguration(&cfg); updateMessages(trackMessages, cfg); });
 	menuSpeedEn->setSaveCallback([&cfg, &trackMessages]() { saveConfiguration(&cfg); updateMessages(trackMessages, cfg); });
+	menuLengthEn->setSaveCallback([&cfg, &trackMessages]() { saveConfiguration(&cfg); updateMessages(trackMessages, cfg); });
 	menuDirectionEn->setSaveCallback([&cfg, &trackMessages]() { saveConfiguration(&cfg); updateMessages(trackMessages, cfg); });
 	menuRailNameEn->setSaveCallback([&cfg, &trackMessages]() { saveConfiguration(&cfg); updateMessages(trackMessages, cfg); });
 	menuEntranceMessage->setSaveCallback([&cfg, &trackMessages]() { saveConfiguration(&cfg); updateMessages(trackMessages, cfg); });
@@ -912,6 +923,7 @@ std::shared_ptr<Menu> createAppMenu(DetectorConfiguration &cfg, DisplayLcd *lcd,
 	menuMessages->addChild(menuTrackNameEn);
 	menuMessages->addChild(menuAxleEn);
 	menuMessages->addChild(menuSpeedEn);
+	menuMessages->addChild(menuLengthEn);
 	menuMessages->addChild(menuDirectionEn);
 	menuMessages->addChild(menuRailNameEn);
 	menuMessages->addChild(menuTemperatureEn);
