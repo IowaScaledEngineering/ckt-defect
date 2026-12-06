@@ -395,14 +395,6 @@ void loop()
 		loadInternalVocab();
 	}
 
-
-	// Sort defect messages by rate
-	sort(trackMessages.defects.begin(), trackMessages.defects.end(), [](DefectMessage a, DefectMessage b) {
-		return a.axleRate > b.axleRate; // returns true if 'a' should come before 'b'
-		});
-
-
-
 	//  Initialize temperature after config is loaded, but before menu starts running
 	temperatureMgr.begin();
 

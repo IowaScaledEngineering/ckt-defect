@@ -443,6 +443,12 @@ void updateMessages(MessageBundle& trackMessages, const DetectorConfiguration& c
 	{
 		setDefaultMessages(trackMessages, cfg);
 	}
+
+	// Sort defect messages by descending axleRate so rarest defects are evaluated first
+	std::sort(trackMessages.defects.begin(), trackMessages.defects.end(),
+		[](const DefectMessage& a, const DefectMessage& b) {
+			return a.axleRate > b.axleRate;
+		});
 }
 
 void setDefaultMessages(MessageBundle& trackMessages, const DetectorConfiguration& cfg)
