@@ -86,7 +86,7 @@ static void parseTask(void *args)
 					displayMessage.clear();
 					xSemaphoreGive(displayMutex);
 				}
-				if(!parserQueueEmpty() && audioQueueEmpty())
+				if(!parserQueueEmpty() && audioQueueEmpty() && !audioIsPlaying())
 				{
 					// Something is in the parser queue and the audio is not playing
 					parserState = PARSER_PARSE;
@@ -254,9 +254,9 @@ clrTestPoint(TP1);
 				break;
 
 			case PARSER_WAIT:
-				if(audioQueueEmpty())
+				if(audioQueueEmpty() && !audioIsPlaying())
 				{
-					// Audio is done playing
+					// Audio is completely done playing (including final word, DMA flush, and PTT drop)
 					if(!parserQueueEmpty())
 					{
 						parserState = PARSER_PARSE;

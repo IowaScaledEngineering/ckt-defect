@@ -51,7 +51,7 @@ typedef enum
 	PLAYER_RESET,
 } PlayerState;
 
-static PlayerState playerState;
+static volatile PlayerState playerState;
 static volatile bool stopPlayer;
 static volatile bool killPlayer = false;
 
@@ -326,8 +326,8 @@ static void audioPump(void *args)
 	WavSound wavSound = { nullptr, false };
 	uint32_t oldSampleRate = 0;
 	uint32_t flushCount = 0;
-	unsigned long timeoutStartTime;
-	unsigned long pttStartTime;
+	unsigned long timeoutStartTime = 0;
+	unsigned long pttStartTime = 0;
 
 	playerState = PLAYER_RESET;
 
