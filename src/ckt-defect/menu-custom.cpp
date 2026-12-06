@@ -893,6 +893,12 @@ MenuEvent MenuVocabSelect::update()
 	return MenuEvent::NOOP;
 }
 
+// Displays runtime memory diagnostics (all values in bytes):
+//   Line 1 - STACK: <minFree>
+//            Minimum free stack ever remaining (high-water mark) on loopTask since boot.
+//   Line 2 - HEAP: <minFree> (<used>)
+//            <minFree>: Minimum free internal SRAM heap ever recorded since boot.
+//            (<used>):  Internal SRAM heap currently allocated (total - free).
 MenuEvent MenuMemoryStatus::update()
 {
 	disp->backlightOn();
@@ -901,17 +907,17 @@ MenuEvent MenuMemoryStatus::update()
 	disp->gotoxy(0, 0);
 	disp->print(menuName);
 
-	// Line 1 (Row 1): Stack High Water Mark
-	std::string stackStr = std::format("STACK: {}", (unsigned long)(uxTaskGetStackHighWaterMark(NULL) * 4));
+	// Line 1 (Row 1): Minimum free stack ever remaining on loopTask (bytes)
+	std::string stackStr = std::format("STACK: {}", (unsigned long)(uxTaskGetStackHighWaterMark(NULL) * sizeof(StackType_t)));
 	if (stackStr.length() < 20) {
 		stackStr.append(20 - stackStr.length(), ' ');
 	}
 	disp->gotoxy(0, 1);
 	disp->print(stackStr.c_str());
 
-	// Line 2 (Row 2): Heap Min Free & Current Used
-	std::string heapStr = std::format("HEAP: {} ({})", 
-		(unsigned long)xPortGetMinimumEverFreeHeapSize(), 
+	// Line 2 (Row 2): Internal SRAM heap minimum ever free & currently used (bytes)
+	std::string heapStr = std::format("HEAP: {} ({})",
+		(unsigned long)ESP.getMinFreeHeap(),
 		(unsigned long)(ESP.getHeapSize() - ESP.getFreeHeap()));
 	if (heapStr.length() < 20) {
 		heapStr.append(20 - heapStr.length(), ' ');

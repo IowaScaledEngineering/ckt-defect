@@ -6,6 +6,7 @@
 #include <cstdint>
 
 // FreeRTOS Mock Stubs
+using StackType_t = uint8_t;
 inline uint32_t uxTaskGetStackHighWaterMark(void*) { return 4096; }
 inline uint32_t xPortGetFreeHeapSize(void) { return 128000; }
 inline uint32_t xPortGetMinimumEverFreeHeapSize(void) { return 120000; }
@@ -14,6 +15,7 @@ class MockEspClass {
 public:
     uint32_t getHeapSize() { return 320000; }
     uint32_t getFreeHeap() { return 128000; }
+    uint32_t getMinFreeHeap() { return 120000; }
 };
 inline MockEspClass ESP;
 
