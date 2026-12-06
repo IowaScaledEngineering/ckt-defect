@@ -423,6 +423,7 @@ bool loadExternalVocab(DisplayLcd *lcd, const std::string& vocabSelected, const 
 #include "vocab/include/integrity.h"
 #include "vocab/include/journal.h"
 #include "vocab/include/left.h"
+#include "vocab/include/length.h"
 #include "vocab/include/main.h"
 #include "vocab/include/milepost.h"
 #include "vocab/include/minus.h"
@@ -493,6 +494,7 @@ void loadInternalVocab(void)
 	vocab.push_back(new MemSound("integrity", vocab_integrity, vocab_integrity_len, 16000));
 	vocab.push_back(new MemSound("journal", vocab_journal, vocab_journal_len, 16000));
 	vocab.push_back(new MemSound("left", vocab_left, vocab_left_len, 16000));
+	vocab.push_back(new MemSound("length", vocab_length, vocab_length_len, 16000));
 	vocab.push_back(new MemSound("main", vocab_main, vocab_main_len, 16000));
 	vocab.push_back(new MemSound("milepost", vocab_milepost, vocab_milepost_len, 16000));
 	vocab.push_back(new MemSound("minus", vocab_minus, vocab_minus_len, 16000));
