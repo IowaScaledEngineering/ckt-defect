@@ -222,8 +222,8 @@ maxDefects = 3
 #   #tone[=M[,N]]
 #     Generates and plays a 1 kHz sine-wave tone (e.g. alert chirp or attention beep).
 #     Options:
-#       =M    Tone duration in decisecs (tenths of a second). Default: 10 (1.0 sec).
-#       ,N    Volume attenuation factor where amplitude = 1 / (2^N). Default: 1 (1/2 volume).
+#       =M    Tone duration in decisecs (tenths of a second). Range: 0-100 (0.0-10.0 sec). Default: 10 (1.0 sec).
+#       ,N    Volume attenuation factor where amplitude = 1 / (2^N). Range: 0-15. Default: 1 (1/2 volume).
 #             N=0: Full scale (loudest)
 #             N=1: 1/2 amplitude (default)
 #             N=2: 1/4 amplitude
@@ -238,7 +238,7 @@ maxDefects = 3
 #   #pause[=M]
 #     Inserts a period of silence into the spoken audio stream.
 #     Options:
-#       =M    Silence duration in decisecs (tenths of a second). Default: 5 (0.5 sec).
+#       =M    Silence duration in decisecs (tenths of a second). Range: 0-100 (0.0-10.0 sec). Default: 5 (0.5 sec).
 #     Examples:
 #       #pause           -> 0.5 second pause (default)
 #       #pause=10        -> 1.0 second pause

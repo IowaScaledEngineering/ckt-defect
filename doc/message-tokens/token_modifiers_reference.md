@@ -261,9 +261,11 @@ The `#tone` directive generates a pure 1,000 Hz sine wave tone in memory using t
   * `#tone=M,N`
 * **Parameters:**
   * **`M` (Duration):** Length of the tone in **deciseconds** (tenths of a second, 100 ms units).
+    * *Range:* `0` to `100` (0.0 to 10.0 seconds; clamped).
     * *Default:* `10` (= 1.0 second).
     * *Sample count formula:* $\text{Samples} = 1600 \times M$.
   * **`N` (Attenuation Exponent):** Volume level reduction factor.
+    * *Range:* `0` to `15` (clamped).
     * *Default:* `1` (50% amplitude / -6 dB).
     * *Volume formula:* $\text{Amplitude} = \frac{1}{2^N}$.
 
@@ -297,6 +299,7 @@ The `#pause` directive creates digital silence using the `SilenceSound` class at
   * `#pause=M`
 * **Parameters:**
   * **`M` (Duration):** Length of silence in **deciseconds** (tenths of a second, 100 ms units).
+    * *Range:* `0` to `100` (0.0 to 10.0 seconds; clamped).
     * *Default:* `5` (= 0.5 seconds).
     * *Sample count formula:* $\text{Samples} = 1600 \times M$.
 

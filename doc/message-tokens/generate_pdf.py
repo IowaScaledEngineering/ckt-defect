@@ -386,8 +386,8 @@ def build_pdf(filename=DEFAULT_PDF):
             Paragraph("<code>#tone</code><br/><code>#tone=M</code><br/><code>#tone=M,N</code><br/><i>(def: M=10, N=1)</i>", table_cell_code),
             Paragraph(
                 "Generates synthetic 1,000 Hz sine wave tone in RAM (<code>ToneSound</code>) at 16 kHz.<br/>"
-                "• <b><code>M</code>:</b> Duration in deciseconds (10 = 1.0 s; samples = $1600 \\times M$).<br/>"
-                "• <b><code>N</code>:</b> Volume attenuation exponent: $\\text{Amplitude} = 1 / 2^N$.<br/>"
+                "• <b><code>M</code>:</b> Duration in deciseconds (range 0–100; 10 = 1.0 s; samples = $1600 \\times M$).<br/>"
+                "• <b><code>N</code>:</b> Volume attenuation exponent (range 0–15): $\\text{Amplitude} = 1 / 2^N$.<br/>"
                 "&nbsp;&nbsp;• $N=0 \\to 100\\%$ (0 dB) &nbsp;&nbsp;• $N=1 \\to 50\\%$ (-6 dB)<br/>"
                 "&nbsp;&nbsp;• $N=2 \\to 25\\%$ (-12 dB) &nbsp;• $N=3 \\to 12.5\\%$ (-18 dB)",
                 table_cell_style
@@ -405,7 +405,7 @@ def build_pdf(filename=DEFAULT_PDF):
             Paragraph("<code>#pause</code><br/><code>#pause=M</code><br/><i>(def: M=5)</i>", table_cell_code),
             Paragraph(
                 "Generates pure digital silence (<code>SilenceSound</code>) at 16 kHz.<br/>"
-                "• <b><code>M</code>:</b> Duration in deciseconds (samples = $1600 \\times M$).<br/>"
+                "• <b><code>M</code>:</b> Duration in deciseconds (range 0–100; samples = $1600 \\times M$).<br/>"
                 "Inserts natural acoustic pacing between phrases.",
                 table_cell_style
             ),

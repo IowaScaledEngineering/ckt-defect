@@ -20,6 +20,7 @@ LICENSE:
 *************************************************************************/
 
 #include <Arduino.h>
+#include <algorithm>
 #include <cstdlib>
 #include <string_view>
 
@@ -174,25 +175,27 @@ static void parseTask(void *args)
 									str_decisecs = params;
 								}
 
-								// Convert decisecs
+								// Convert decisecs (clamp to 0..100 -> 0..10s)
 								if(!str_decisecs.empty())
 								{
+									std::string tmpStr(str_decisecs);
 									char* endptr = nullptr;
-									long val = std::strtol(std::string(str_decisecs).c_str(), &endptr, 10);
-									if(endptr != std::string(str_decisecs).c_str())
+									long val = std::strtol(tmpStr.c_str(), &endptr, 10);
+									if(endptr != tmpStr.c_str() && val >= 0)
 									{
-										decisecs = static_cast<uint32_t>(val);
+										decisecs = std::min<uint32_t>(static_cast<uint32_t>(val), 100U);
 									}
 								}
 
-								// Convert attenuation
+								// Convert attenuation (clamp to 0..15 to prevent shift UB)
 								if(!str_attenuation.empty())
 								{
+									std::string tmpStr(str_attenuation);
 									char* endptr = nullptr;
-									long val = std::strtol(std::string(str_attenuation).c_str(), &endptr, 10);
-									if(endptr != std::string(str_attenuation).c_str())
+									long val = std::strtol(tmpStr.c_str(), &endptr, 10);
+									if(endptr != tmpStr.c_str() && val >= 0)
 									{
-										attenuation = static_cast<uint32_t>(val);
+										attenuation = std::min<uint32_t>(static_cast<uint32_t>(val), 15U);
 									}
 								}
 							}
@@ -209,14 +212,15 @@ static void parseTask(void *args)
 							{
 								std::string_view str_decisecs = lookup_token.substr(pos + 1);
 
-								// Convert decisecs
+								// Convert decisecs (clamp to 0..100 -> 0..10s)
 								if(!str_decisecs.empty())
 								{
+									std::string tmpStr(str_decisecs);
 									char* endptr = nullptr;
-									long val = std::strtol(std::string(str_decisecs).c_str(), &endptr, 10);
-									if(endptr != std::string(str_decisecs).c_str())
+									long val = std::strtol(tmpStr.c_str(), &endptr, 10);
+									if(endptr != tmpStr.c_str() && val >= 0)
 									{
-										decisecs = static_cast<uint32_t>(val);
+										decisecs = std::min<uint32_t>(static_cast<uint32_t>(val), 100U);
 									}
 								}
 							}

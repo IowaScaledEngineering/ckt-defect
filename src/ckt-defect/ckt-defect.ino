@@ -647,7 +647,7 @@ clrTestPoint(TP2);
 			if(1 == gpio_get_level(SDDET))
 			{
 				// Card removed
-				if(millis() > sdDetectTime + 500)  //  Need 500ms of continuous removal
+				if((millis() - sdDetectTime) > 500)  //  Need 500ms of continuous removal
 				{
 					Serial.println("SD Card Removed");
 					sdCardInserted = false;
@@ -664,7 +664,7 @@ clrTestPoint(TP2);
 			if(0 == gpio_get_level(SDDET))
 			{
 				// Card inserted
-				if(millis() > sdDetectTime + 500)  //  Need 500ms of continuous insertion
+				if((millis() - sdDetectTime) > 500)  //  Need 500ms of continuous insertion
 				{
 					Serial.println("SD Card Inserted");
 					sdCardInserted = true;
