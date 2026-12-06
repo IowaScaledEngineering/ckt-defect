@@ -617,14 +617,20 @@ clrTestPoint(TP2);
 			switch(serialChar)
 			{
 				case '+':
-					cfg.volumeStep++;
-					audioSetVolumeStep(cfg.volumeStep);
-					saveConfiguration(&cfg);
+					if(cfg.volumeStep < VOL_STEP_MAX)
+					{
+						cfg.volumeStep++;
+						audioSetVolumeStep(cfg.volumeStep);
+						saveConfiguration(&cfg);
+					}
 					break;
 				case '-':
-					cfg.volumeStep--;
-					audioSetVolumeStep(cfg.volumeStep);
-					saveConfiguration(&cfg);
+					if(cfg.volumeStep > 0)
+					{
+						cfg.volumeStep--;
+						audioSetVolumeStep(cfg.volumeStep);
+						saveConfiguration(&cfg);
+					}
 					break;
 				case '~':
 					Serial.print("Clearing preferences...");
