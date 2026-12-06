@@ -32,10 +32,11 @@ bool TemperatureManager::begin() {
 }
 
 void TemperatureManager::update() {
-	if (!_isInitialized || !_config) return;
+	if (!_config) return;
 
 	if (_config->temperatureReal) {
 		// Mode: Real Chip Reading
+		if (!_isInitialized) return;
 		_currentTemperatureC = _sensor.readTemperatureC();
 	} else {
 		// Mode: Filtered Simulation Reading

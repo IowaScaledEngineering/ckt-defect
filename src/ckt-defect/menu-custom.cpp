@@ -6,6 +6,7 @@
 #include "vocab.h"
 #include "config-codec.h"
 #include "io.h"
+#include <cmath>
 #include <format>
 
 void MenuHome::onEnter()
@@ -119,9 +120,9 @@ void MenuHome::renderHomeUI(const std::string& statusText)
 
 	// 3. Temperature
 	disp->gotoxy(0, 2);
-	if (cfg.temperatureDisplay)
+	if (cfg.temperatureDisplay && tempMgr)
 	{
-		tmpString1 = intToString(tempMgr->getTemperature() + 0.5, 3, 0);
+		tmpString1 = intToString(static_cast<int32_t>(std::lround(tempMgr->getTemperature())), 3, 0);
 		tmpString1 += 0xDF;
 		tmpString1 += cfg.temperatureUnitsF ? 'F' : 'C';
 		tmpString2 = centerString(tmpString1, 20);

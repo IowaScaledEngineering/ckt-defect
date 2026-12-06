@@ -51,6 +51,7 @@ extern TwoWire Wire;
 class TemperatureManager {
 private:
     inline static TemperatureManager* _instance = nullptr;
+    double _temp = 72.0;
 public:
     static TemperatureManager* getInstance() {
         if (!_instance) {
@@ -59,6 +60,7 @@ public:
         }
         return _instance;
     }
+    void setMockTemperature(double t) { _temp = t; }
     // Added const to exactly match what messages.cpp expects
-    double getTemperature() const { return 72.0; } 
+    double getTemperature() const { return _temp; } 
 };

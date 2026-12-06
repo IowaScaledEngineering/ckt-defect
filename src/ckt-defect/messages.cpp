@@ -336,7 +336,11 @@ void transformMessage(const std::string& inputMessage, std::string& outputMessag
 				else if ("#axles" == baseToken)  val = data.totalAxles;
 				else if ("#speed" == baseToken)  val = data.speed;
 				else if ("#length" == baseToken) val = data.length;
-				else if ("#temp" == baseToken)   val = TemperatureManager::getInstance()->getTemperature() + 0.5;
+				else if ("#temp" == baseToken)
+				{
+					auto* tempMgr = TemperatureManager::getInstance();
+					val = tempMgr ? static_cast<int32_t>(std::lround(tempMgr->getTemperature())) : 0;
+				}
 
 				int32_t n = 1;
 				if (colonPos != std::string::npos) 

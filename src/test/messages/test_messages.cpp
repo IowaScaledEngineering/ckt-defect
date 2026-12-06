@@ -493,6 +493,25 @@ int main() {
 		                   sortBundle.defects[2].axleRate == 100);
 		assertLength(sortedDesc, "updateMessages() sorts defects by descending axleRate",
 		             sortedDesc ? "500,250,100" : "unsorted", "500,250,100");
+
+		// Verify #temp rounding for negative and positive temperatures
+		auto* tempMgr = TemperatureManager::getInstance();
+		std::string tempOut;
+		tempMgr->setMockTemperature(-10.8);
+		transformMessage("#temp", tempOut, dcfg, rd, 0, false, &mb);
+		assertLength(tempOut == "-11", "#temp display rounds -10.8 to -11", tempOut, "-11");
+		transformMessage("#temp", tempOut, dcfg, rd, 0, true, &mb);
+		assertLength(tempOut == "- 1 1", "#temp spoken rounds -10.8 to - 1 1", tempOut, "- 1 1");
+
+		tempMgr->setMockTemperature(-0.8);
+		transformMessage("#temp", tempOut, dcfg, rd, 0, false, &mb);
+		assertLength(tempOut == "-1", "#temp display rounds -0.8 to -1", tempOut, "-1");
+
+		tempMgr->setMockTemperature(72.6);
+		transformMessage("#temp", tempOut, dcfg, rd, 0, false, &mb);
+		assertLength(tempOut == "73", "#temp display rounds 72.6 to 73", tempOut, "73");
+
+		tempMgr->setMockTemperature(72.0);
 	}
 
 	std::cout << "\nTrain Length Test Summary: "
