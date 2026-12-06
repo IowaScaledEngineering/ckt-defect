@@ -9,6 +9,7 @@ __pycache__/
 .antigravitycli
 .clang-format
 
+src/test/config/test_config
 src/test/messages/test_messages
 
 # Kicad stuff
