@@ -685,7 +685,7 @@ MenuEvent MenuVocabTest::update()
 						WavSound wavSound;
 						wavSound.wav = vocabGetWord(currentIndex);
 						wavSound.seamlessPlay = false;
-						audioQueuePush(&wavSound);
+						audioQueuePush(&wavSound, 0);
 					}
 					break;
 
