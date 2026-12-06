@@ -282,9 +282,9 @@ bool audioQueueEmpty(void)
 }
 
 
-void audioQueuePush(WavSound* wavSound)
+bool audioQueuePush(WavSound* wavSound, TickType_t ticksToWait)
 {
-	xQueueSend(wavSoundQueue, wavSound, portMAX_DELAY);
+	return (xQueueSend(wavSoundQueue, wavSound, ticksToWait) == pdTRUE);
 }
 
 
@@ -336,7 +336,10 @@ static void audioPump(void *args)
 		switch(playerState)
 		{
 			case PLAYER_IDLE:
-				if(!audioQueueEmpty())
+			{
+				// Block until a sound arrives in wavSoundQueue (50 ms timeout to check killPlayer)
+				WavSound peekSound;
+				if(xQueuePeek(wavSoundQueue, &peekSound, pdMS_TO_TICKS(50)) == pdTRUE)
 				{
 					// Queue not empty
 					pttStartTime = millis();
@@ -347,6 +350,7 @@ static void audioPump(void *args)
 					playerState = PLAYER_PTT_DELAY;
 				}
 				break;
+			}
 
 			case PLAYER_PTT_DELAY:
 				if((millis() - pttStartTime) >= audioPttDelayMillis)
@@ -505,11 +509,6 @@ clrTestPoint(TP0);
 				wavSound.wav->close();
 			killPlayer = false;
 			break;  // Escape the while loop
-		}
-
-		if(PLAYER_IDLE == playerState)
-		{
-			vTaskDelay(10 / portTICK_PERIOD_MS);  // Block execution of this task for 10ms since we're not doing anything useful at the moment
 		}
 		
 	}

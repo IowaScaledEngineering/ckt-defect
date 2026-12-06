@@ -83,13 +83,28 @@ static void parseTask(void *args)
 			case PARSER_IDLE:
 				if (xSemaphoreTake(displayMutex, portMAX_DELAY) == pdTRUE)
 				{
-					displayMessage.clear();
+					if (!displayMessage.empty())
+					{
+						displayMessage.clear();
+					}
 					xSemaphoreGive(displayMutex);
 				}
-				if(!parserQueueEmpty() && audioQueueEmpty() && !audioIsPlaying())
+				if (audioQueueEmpty() && !audioIsPlaying())
 				{
-					// Something is in the parser queue and the audio is not playing
-					parserState = PARSER_PARSE;
+					// Block until a message arrives in parserQueue (50 ms timeout to check killParser)
+					ParserObject* peekObj = nullptr;
+					if (xQueuePeek(parserQueue, &peekObj, pdMS_TO_TICKS(50)) == pdTRUE)
+					{
+						if (audioQueueEmpty() && !audioIsPlaying())
+						{
+							parserState = PARSER_PARSE;
+						}
+					}
+				}
+				else
+				{
+					// Audio is playing outside parser (e.g. Vocab Test); wait briefly
+					vTaskDelay(10 / portTICK_PERIOD_MS);
 				}
 				break;
 
@@ -131,16 +146,8 @@ static void parseTask(void *args)
 							lookup_token = "minus";
 						}
 
-setTestPoint(TP1);
-						while(!audioQueueEmpty())
-						{
-							if(killParser)
-							{
-								break;
-							}
-							vTaskDelay(10 / portTICK_PERIOD_MS);   // Wait 10ms
-						}
-clrTestPoint(TP1);
+						wavSound.wav = nullptr;
+						bool heapAllocated = false;
 
 						if(lookup_token.starts_with("#tone"))
 						{
@@ -190,7 +197,7 @@ clrTestPoint(TP1);
 								}
 							}
 							wavSound.wav = new ToneSound(1600 * decisecs, 16000, attenuation);
-							audioQueuePush(&wavSound);
+							heapAllocated = true;
 						}
 						else if(lookup_token.starts_with("#pause"))
 						{
@@ -214,34 +221,46 @@ clrTestPoint(TP1);
 								}
 							}
 							wavSound.wav = new SilenceSound(1600 * decisecs, 16000);
-							audioQueuePush(&wavSound);
+							heapAllocated = true;
 						}
 						else if(lookup_token.starts_with("#count"))
 						{
-							if(NULL != (wavSound.wav = vocabGetWord(std::to_string(count))))
-							{
-								audioQueuePush(&wavSound);
-							}
+							wavSound.wav = vocabGetWord(std::to_string(count));
 							count++;
 						}
 						else if(lookup_token.starts_with("#ord"))
 						{
-							if(NULL != (wavSound.wav = vocabGetWord(getOrdinalWord(count))))
-							{
-								audioQueuePush(&wavSound);
-							}
+							wavSound.wav = vocabGetWord(getOrdinalWord(count));
 							count++;
 						}
 						else if(NULL != (wavSound.wav = vocabGetWord(std::string(lookup_token))))
 						{
-							audioQueuePush(&wavSound);
+							// Found in vocabulary
 						}
 						else
 						{
 							wavSound.wav = sfxGetSound("horn");
-							audioQueuePush(&wavSound);
 						}
 
+						if(wavSound.wav != nullptr)
+						{
+							bool pushed = false;
+setTestPoint(TP1);
+							// Block until audioPump pops the previous word (50 ms timeout to check killParser)
+							while(!killParser)
+							{
+								if(audioQueuePush(&wavSound, pdMS_TO_TICKS(50)))
+								{
+									pushed = true;
+									break;
+								}
+							}
+clrTestPoint(TP1);
+							if(!pushed && heapAllocated)
+							{
+								delete wavSound.wav;
+							}
+						}
 
 						if(killParser)
 						{
@@ -279,9 +298,9 @@ clrTestPoint(TP1);
 			break;  // Escape the while loop
 		}
 
-		if(PARSER_IDLE == parserState || PARSER_WAIT == parserState)
+		if(PARSER_WAIT == parserState)
 		{
-			vTaskDelay(10 / portTICK_PERIOD_MS);  // Block execution of this task for 10ms while idle or waiting for audio
+			vTaskDelay(10 / portTICK_PERIOD_MS);  // Yield while waiting for final word and DMA flush to finish
 		}
 		
 	}
