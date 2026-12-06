@@ -326,7 +326,11 @@ void parserTerminate(void)
 	{
 		delay(10);
 	}
-	xQueueReset(parserQueue);  // Empty the queue
+	ParserObject* obj = nullptr;
+	while(xQueueReceive(parserQueue, &obj, 0) == pdTRUE)
+	{
+		delete obj;
+	}
 	vQueueDelete(parserQueue);  // Delete the queue
 }
 

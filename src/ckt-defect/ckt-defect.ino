@@ -339,6 +339,7 @@ void loop()
 	while(millis() < 3000)
 	{
 		esp_task_wdt_reset();
+		vTaskDelay(pdMS_TO_TICKS(50));
 	}
 
 	Serial.print('\n');
@@ -380,6 +381,7 @@ void loop()
 		while(millis() - startMillis < 2000)
 		{
 			esp_task_wdt_reset();
+			vTaskDelay(pdMS_TO_TICKS(50));
 		}
 	}
 	

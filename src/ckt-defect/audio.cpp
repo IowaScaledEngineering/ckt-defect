@@ -395,6 +395,7 @@ clrTestPoint(TP3);
 					if(nullptr != wavSound.wav)
 					{
 						wavSound.wav->close();
+						wavSound.wav = nullptr;
 					}
 					playerState = PLAYER_FLUSH;
 				}
@@ -457,6 +458,7 @@ clrTestPoint(TP0);
 				{
 					// Sound done, no samples available
 					wavSound.wav->close();
+					wavSound.wav = nullptr;
 					if(!audioQueueEmpty() && wavSound.seamlessPlay)
 					{
 						// Queue not empty and seamless playing, so grab next
@@ -506,7 +508,10 @@ clrTestPoint(TP0);
 		if(killPlayer)
 		{
 			if(NULL != wavSound.wav)
+			{
 				wavSound.wav->close();
+				wavSound.wav = nullptr;
+			}
 			killPlayer = false;
 			break;  // Escape the while loop
 		}
@@ -583,7 +588,14 @@ void audioTerminate(void)
 	{
 		delay(10);  // Wait for the task to terminate
 	}
-	xQueueReset(wavSoundQueue);  // Empty the queue
+	WavSound queuedSound;
+	while(xQueueReceive(wavSoundQueue, &queuedSound, 0) == pdTRUE)
+	{
+		if(nullptr != queuedSound.wav)
+		{
+			queuedSound.wav->close();
+		}
+	}
 	vQueueDelete(wavSoundQueue);  // Delete the queue
 	i2s_channel_disable(i2s_tx_handle);
 	i2s_del_channel(i2s_tx_handle);

@@ -82,6 +82,7 @@ SdSound::SdSound(const std::string& fname, size_t numBytes, size_t offset, uint1
 	dataSize = numBytes;
 	sampleRate = sr;
 	startCluster = cluster;
+	memset(&wavFile, 0, sizeof(FIL));
 }
 
 SdSound::~SdSound()
