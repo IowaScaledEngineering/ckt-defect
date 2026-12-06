@@ -23,6 +23,7 @@ LICENSE:
 #include <sstream>
 #include <algorithm>
 #include <cctype>
+#include <memory>
 
 #if defined(ESP_PLATFORM) || defined(ARDUINO)
 #include <Arduino.h>
@@ -576,25 +577,45 @@ ConfigFileResult parseConfigurationString(const std::string& content, DetectorCo
 }
 
 #if defined(ESP_PLATFORM) || defined(ARDUINO)
-static bool readFatFsLine(FIL *fp, std::string& outLine)
+struct FatFsLineReader
 {
-	outLine.clear();
-	UINT bytesRead = 0;
-	char c;
-	bool hasContent = false;
+	FIL *fp;
+	char buf[512];
+	UINT pos = 0;
+	UINT len = 0;
 
-	while (f_read(fp, &c, 1, &bytesRead) == FR_OK && bytesRead > 0)
+	explicit FatFsLineReader(FIL *file) : fp(file) {}
+
+	bool readLine(std::string& outLine)
 	{
-		hasContent = true;
-		if (c == '\r')
-			continue;
-		if (c == '\n')
-			break;
-		outLine.push_back(c);
-	}
+		outLine.clear();
+		bool hasContent = false;
 
-	return hasContent;
-}
+		while (true)
+		{
+			if (pos >= len)
+			{
+				UINT bytesRead = 0;
+				if (f_read(fp, buf, sizeof(buf), &bytesRead) != FR_OK || bytesRead == 0)
+				{
+					break;
+				}
+				pos = 0;
+				len = bytesRead;
+			}
+
+			char c = buf[pos++];
+			hasContent = true;
+			if (c == '\r')
+				continue;
+			if (c == '\n')
+				break;
+			outLine.push_back(c);
+		}
+
+		return hasContent;
+	}
+};
 
 void freezeOnError(DisplayLcd* lcd, int lineNum, const std::string& errTitle, const std::string& errDetail)
 {
@@ -646,12 +667,13 @@ void freezeOnError(DisplayLcd* lcd, int lineNum, const std::string& errTitle, co
 
 bool loadExternalConfigFile(const char* filepath, DetectorConfiguration& cfg, MessageBundle& msgs, DisplayLcd* lcd)
 {
-	FIL fp;
-	FRESULT fr = f_open(&fp, filepath, FA_READ);
+	// Allocate FIL and line reader on the heap to avoid overflowing loopTask's stack
+	auto fp = std::make_unique<FIL>();
+	FRESULT fr = f_open(fp.get(), filepath, FA_READ);
 	if (fr != FR_OK && filepath[0] != '0')
 	{
 		std::string p = std::string("0:") + filepath;
-		fr = f_open(&fp, p.c_str(), FA_READ);
+		fr = f_open(fp.get(), p.c_str(), FA_READ);
 	}
 
 	if (fr != FR_OK)
@@ -661,17 +683,20 @@ bool loadExternalConfigFile(const char* filepath, DetectorConfiguration& cfg, Me
 	}
 
 	ConfigFileParser parser(cfg, msgs);
+	auto reader = std::make_unique<FatFsLineReader>(fp.get());
 	std::string line;
 	int lineNum = 0;
 
-	while (readFatFsLine(&fp, line))
+	while (reader->readLine(line))
 	{
 		lineNum++;
 		esp_task_wdt_reset();
 		ConfigFileResult res = parser.processLine(line, lineNum);
 		if (!res.success)
 		{
-			f_close(&fp);
+			f_close(fp.get());
+			reader.reset();
+			fp.reset();
 			freezeOnError(lcd, res.errorLine, res.errorTitle, res.errorDetail);
 			return false;
 		}
@@ -680,12 +705,16 @@ bool loadExternalConfigFile(const char* filepath, DetectorConfiguration& cfg, Me
 	ConfigFileResult finishRes = parser.finish(lineNum);
 	if (!finishRes.success)
 	{
-		f_close(&fp);
+		f_close(fp.get());
+		reader.reset();
+		fp.reset();
 		freezeOnError(lcd, finishRes.errorLine, finishRes.errorTitle, finishRes.errorDetail);
 		return false;
 	}
 
-	f_close(&fp);
+	f_close(fp.get());
+	reader.reset();
+	fp.reset();
 
 	// Configuration loaded successfully
 	cfg.externalConfigPresent = true;
