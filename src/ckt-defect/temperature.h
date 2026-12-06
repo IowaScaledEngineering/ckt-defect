@@ -37,6 +37,9 @@ public:
     // Standard Arduino / ESP32 initialization routines
     bool begin();
 
+    // Re-prime simulated temperature within current bounds and run an immediate update
+    void reprime();
+
     // Periodic tick function called by the main routine
     void update();
 

@@ -7,6 +7,7 @@
 #include "menu-custom.h"
 #include "audio.h"
 #include "axle.h"
+#include "temperature.h"
 
 namespace {
 // File-scoped menu references restricted to this translation unit
@@ -364,7 +365,11 @@ std::shared_ptr<Menu> createAppMenu(DetectorConfiguration &cfg, DisplayLcd *lcd,
 		false, 
 		"Real", "REAL",
 		"Simulated", "SIM",
-		[&cfg]() { saveConfiguration(&cfg); updateAllMenuVisibility(cfg); }
+		[&cfg]() {
+			saveConfiguration(&cfg);
+			updateAllMenuVisibility(cfg);
+			if (auto* tempMgr = TemperatureManager::getInstance()) tempMgr->reprime();
+		}
 	);
 	std::string degF("\xDF" "F", 2);
 	std::string degC("\xDF" "C", 2);
@@ -377,7 +382,10 @@ std::shared_ptr<Menu> createAppMenu(DetectorConfiguration &cfg, DisplayLcd *lcd,
 		TEMPERATURE_MAX,
 		1,
 		cfg.temperatureUnitsF ? degF : degC,
-		[&cfg]() { saveConfiguration(&cfg); }
+		[&cfg]() {
+			saveConfiguration(&cfg);
+			if (auto* tempMgr = TemperatureManager::getInstance()) tempMgr->reprime();
+		}
 	);
 	menuMaxTemperature = std::make_shared<MenuNumberDial>(
 		"Maximum Temp",
@@ -388,7 +396,10 @@ std::shared_ptr<Menu> createAppMenu(DetectorConfiguration &cfg, DisplayLcd *lcd,
 		TEMPERATURE_MAX,
 		1,
 		cfg.temperatureUnitsF ? degF : degC,
-		[&cfg]() { saveConfiguration(&cfg); }
+		[&cfg]() {
+			saveConfiguration(&cfg);
+			if (auto* tempMgr = TemperatureManager::getInstance()) tempMgr->reprime();
+		}
 	);
 	auto menuTemperatureUnits = std::make_shared<MenuBoolSelector>(
 		"Units",

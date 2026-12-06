@@ -500,7 +500,6 @@ clrTestPoint(TP2);
 		{
 			temperatureUpdateTime = millis();
 			temperatureMgr.update();
-//			Serial.println(temperatureMgr.getTemperature());
 		}
 		
 		// Update the axle counts
