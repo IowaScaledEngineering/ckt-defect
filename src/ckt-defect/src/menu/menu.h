@@ -14,12 +14,13 @@ enum class MenuEvent
 	PREV
 };
 
-class Menu
+class Menu : public std::enable_shared_from_this<Menu>
 {
 	protected:
 		static inline Display *disp = nullptr; // static global access to the display
 		std::string menuName;
-		Menu *parent = nullptr, *next = nullptr, *prev = nullptr;
+		std::weak_ptr<Menu> parent;
+		Menu *next = nullptr, *prev = nullptr;
 		std::vector<std::shared_ptr<Menu>> children;
 		bool hidden = false;
 
@@ -87,10 +88,10 @@ class Menu
 				children.back()->next = child.get();
 				child->prev = children.back().get();
 			}
-			child->parent = this;
+			child->parent = weak_from_this();
 			children.push_back(std::move(child));
 		}
-		Menu *getParent() { return parent; }
+		std::shared_ptr<Menu> getParent() const { return parent.lock(); }
 		const std::vector<std::shared_ptr<Menu>> &getChildren() { return children; }
 };
 
