@@ -476,6 +476,23 @@ int main() {
 		             outSpoken.find("length") == std::string::npos,
 		             "tooSlowInExitMsg=true when slow suppresses length alone", outSpoken,
 		             "contains train 2 slow, no length");
+
+		// Verify updateMessages() sorts defects by descending axleRate
+		DetectorConfiguration sortCfg{};
+		sortCfg.defectHotJournalEnable = true;
+		sortCfg.defectHotJournalAxleRate = 100;
+		sortCfg.defectHotWheelEnable = true;
+		sortCfg.defectHotWheelAxleRate = 500;
+		sortCfg.defectDraggingEquipmentEnable = true;
+		sortCfg.defectDraggingEquipmentAxleRate = 250;
+		MessageBundle sortBundle;
+		updateMessages(sortBundle, sortCfg);
+		bool sortedDesc = (sortBundle.defects.size() == 3 &&
+		                   sortBundle.defects[0].axleRate == 500 &&
+		                   sortBundle.defects[1].axleRate == 250 &&
+		                   sortBundle.defects[2].axleRate == 100);
+		assertLength(sortedDesc, "updateMessages() sorts defects by descending axleRate",
+		             sortedDesc ? "500,250,100" : "unsorted", "500,250,100");
 	}
 
 	std::cout << "\nTrain Length Test Summary: "
