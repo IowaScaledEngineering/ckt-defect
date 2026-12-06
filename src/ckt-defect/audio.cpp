@@ -481,8 +481,8 @@ clrTestPoint(TP0);
 				outputValue = 0;
 				while(flushCount < dmaBufferSize)
 				{
-					i2s_channel_write(i2s_tx_handle, &outputValue, 4, &bytesWritten, portMAX_DELAY);
-					flushCount++;
+					i2s_channel_write(i2s_tx_handle, &outputValue, sizeof(outputValue), &bytesWritten, portMAX_DELAY);
+					flushCount += sizeof(outputValue);
 				}
 				playerState = PLAYER_RESET;
 				break;
