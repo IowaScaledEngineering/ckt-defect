@@ -556,7 +556,9 @@ void loop()
 
 	showSplashScreen(lcd);
 
-	bool sdCardPresent = mountSdCard();
+	sdCardInserted = (gpio_get_level(SDDET) == 0);
+	sdDetectTime = millis();
+	bool sdCardPresent = sdCardInserted ? mountSdCard() : false;
 
 	// Read external config file if SD card is present
 	if (sdCardPresent)
@@ -594,6 +596,25 @@ void loop()
 		vTaskDelay(pdMS_TO_TICKS(50));
 	}
 
+	if (sdCardInserted && !sdCardPresent)
+	{
+		Serial.println("! SD Card inserted but failed to mount; falling back to internal vocab.");
+		if (lcd)
+		{
+			lcd->clear();
+			lcd->gotoxy(0, 1);
+			lcd->print(centerString("Invalid SD Card", 20).c_str());
+			lcd->gotoxy(0, 2);
+			lcd->print(centerString("Using Internal Vocab", 20).c_str());
+			unsigned long startMillis = millis();
+			while (millis() - startMillis < 2000)
+			{
+				esp_task_wdt_reset();
+				vTaskDelay(pdMS_TO_TICKS(50));
+			}
+		}
+	}
+
 	initVocab(lcd, cfg, trackMessages, sdCardPresent);
 
 	// Initialize temperature after config is loaded, but before menu starts running
@@ -622,12 +643,14 @@ void loop()
 
 	printMemoryUsage();
 
-	if (sdCardPresent && gpio_get_level(SDDET) != 0)
+	if (sdCardInserted && gpio_get_level(SDDET) != 0)
 	{
+		sdCardInserted = false;
 		handleSdCardRemoved(lcd);
 	}
-	else if (!sdCardPresent && gpio_get_level(SDDET) == 0)
+	else if (!sdCardInserted && gpio_get_level(SDDET) == 0)
 	{
+		sdCardInserted = true;
 		handleSdCardInserted(lcd);
 	}
 
