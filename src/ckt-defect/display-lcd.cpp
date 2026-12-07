@@ -1,5 +1,15 @@
 #include "display-lcd.h"
 
+namespace {
+inline char sanitizeLcdChar(char c)
+{
+	uint8_t b = static_cast<uint8_t>(c);
+	if (b == SPECIAL_COMMAND || b == '\r' || b == '\n' || b == '\b') // 0xFE, CR, LF, BS
+		return ' ';
+	return c;
+}
+} // namespace
+
 DisplayLcd::DisplayLcd(TwoWire &wirePort, uint8_t i2c_addr)
 	: _i2cPort(&wirePort), 
 	  _i2cAddr(i2c_addr),
@@ -41,7 +51,8 @@ void DisplayLcd::init(void)
 	delay(5);                                      // Let things settle
 
 	// Push initial default brightness setup over I2C
-	syncBacklightHardware();}
+	syncBacklightHardware();
+}
 
 void DisplayLcd::beginTransmission(void)
 {
@@ -51,6 +62,16 @@ void DisplayLcd::beginTransmission(void)
 void DisplayLcd::transmit(uint8_t data)
 {
 	_i2cPort->write(data);
+}
+
+void DisplayLcd::transmitChar(char c)
+{
+	uint8_t b = static_cast<uint8_t>(c);
+	if (b == SETTING_COMMAND) {
+		// OpenLCD escapes literal '|' (0x7C) by sending it twice ("||")
+		transmit(SETTING_COMMAND);
+	}
+	transmit(b);
 }
 
 void DisplayLcd::endTransmission(void)
@@ -128,7 +149,7 @@ void DisplayLcd::refresh(void)
 		beginTransmission();
 		for (int c = 0; c < LCD_COLS; ++c) {
 			// Stream the cached characters line-by-line straight into the I2C transaction
-			transmit(static_cast<uint8_t>(_cache[r][c]));
+			transmitChar(_cache[r][c]);
 		}
 		endTransmission();
 	}
@@ -177,6 +198,8 @@ void DisplayLcd::advanceCursor(void)
 
 void DisplayLcd::print(char c)
 {
+	c = sanitizeLcdChar(c);
+
 	// Check if the hardware character matches what we want to print
 	if (_cache[_cursorY][_cursorX] != c) {
 		_cache[_cursorY][_cursorX] = c;
@@ -185,7 +208,7 @@ void DisplayLcd::print(char c)
 		gotoxySendCmd(_cursorX, _cursorY);
 		
 		beginTransmission();
-		transmit(static_cast<uint8_t>(c));
+		transmitChar(c);
 		endTransmission();
 	}
 	
@@ -200,7 +223,7 @@ void DisplayLcd::print(const char *str)
 	bool inTransaction = false;
 
 	while (*str) {
-		char c = *str;
+		char c = sanitizeLcdChar(*str);
 
 		if (_cache[_cursorY][_cursorX] != c) {
 			// Found a mismatch! If we aren't transmitting yet, position the hardware and start
@@ -213,7 +236,7 @@ void DisplayLcd::print(const char *str)
 
 			// Update the cache matrix and write the character into the active I2C packet
 			_cache[_cursorY][_cursorX] = c;
-			transmit(static_cast<uint8_t>(c));
+			transmitChar(c);
 		} 
 		else {
 			// This character already matches the cache. 

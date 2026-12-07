@@ -83,6 +83,7 @@ class DisplayLcd : public Display
 		void init(void);
 		void beginTransmission(void);
 		void transmit(uint8_t data);
+		void transmitChar(char c);
 		void endTransmission(void);
 		void command(uint8_t cmd);
 		void specialCommand(uint8_t cmd);

@@ -291,6 +291,12 @@ void testIllegalCharacterError()
 	TEST_ASSERT(resBracket.success, "Should succeed with brackets '[' and ']' in message strings");
 	TEST_ASSERT(msgs.exitCleanMsg.find("#tooslow[speed #speed]") != std::string::npos, "exitCleanMsg contains bracketed token");
 	TEST_ASSERT(msgs.exitCleanDisplayMsg.find("#tooslow[ALL CLEAR]") != std::string::npos, "exitCleanDisplayMsg contains bracketed token");
+
+	// Pipe '|' character must be permitted for display separators
+	std::string pipeConfig = "exitCleanDisplayMsg = A:#axles | S:#speed\n";
+	ConfigFileResult resPipe = parseConfigurationString(pipeConfig, cfg, msgs);
+	TEST_ASSERT(resPipe.success, "Should succeed with pipe '|' in message strings");
+	TEST_ASSERT(msgs.exitCleanDisplayMsg == "A:#axles | S:#speed", "exitCleanDisplayMsg preserves '|'");
 }
 
 void testStringTooLongError()
