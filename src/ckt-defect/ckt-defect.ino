@@ -168,6 +168,334 @@ inline void handleSdCardInserted(DisplayLcd* lcd)
 }
 
 
+static void showSplashScreen(DisplayLcd* lcd)
+{
+	lcd->clear();
+	lcd->backlightOn();
+	const uint8_t copyright[8] = {
+		0b01110,
+		0b11011,
+		0b10101,
+		0b10111,
+		0b10101,
+		0b11011,
+		0b01110,
+		0b00000
+	};
+	lcd->createCustomChar(0, copyright);
+
+	lcd->gotoxy(3, 0);
+	lcd->print("Talking Defect");
+	lcd->gotoxy(2, 1);
+	lcd->print("Detector ");
+	lcd->print(VERSION_STRING);
+	lcd->gotoxy(2, 2);
+	lcd->print("Iowa Scaled Engr");
+	lcd->gotoxy(2, 3);
+	lcd->print("www.iascaled.com");
+}
+
+static bool mountSdCard(void)
+{
+	// Direct FatFs Mount via ESP-IDF VFS SDSPI Driver
+	sdmmc_card_t *card = NULL;
+	sdmmc_host_t host = SDSPI_HOST_DEFAULT();
+	host.slot = SPI2_HOST;
+
+	// Ensure pins are correctly defined and reset
+	gpio_reset_pin((gpio_num_t)SDMOSI);
+	gpio_reset_pin((gpio_num_t)SDMISO);
+	gpio_reset_pin((gpio_num_t)SDCLK);
+	gpio_reset_pin((gpio_num_t)SDCS);
+
+	spi_bus_config_t bus_cfg = {};
+	bus_cfg.mosi_io_num = (gpio_num_t)SDMOSI;
+	bus_cfg.miso_io_num = (gpio_num_t)SDMISO;
+	bus_cfg.sclk_io_num = (gpio_num_t)SDCLK;
+	bus_cfg.quadwp_io_num = -1;
+	bus_cfg.quadhd_io_num = -1;
+	bus_cfg.max_transfer_sz = 0; // Let driver calculate default max transfer size
+
+	// Initialize SPI bus using SPI_DMA_CH_AUTO
+	esp_err_t bus_err = spi_bus_initialize(SPI2_HOST, &bus_cfg, SPI_DMA_CH_AUTO);
+	if (bus_err != ESP_OK && bus_err != ESP_ERR_INVALID_STATE)
+	{
+		Serial.printf("SPI Bus Init Failed: %s (0x%X)\n", esp_err_to_name(bus_err), bus_err);
+	}
+
+	sdspi_device_config_t slot_config = SDSPI_DEVICE_CONFIG_DEFAULT();
+	slot_config.gpio_cs = (gpio_num_t)SDCS;
+	slot_config.host_id = SPI2_HOST;
+
+	esp_vfs_fat_mount_config_t mount_config = {};
+	mount_config.format_if_mount_failed = false;
+	mount_config.max_files = 5;
+	mount_config.allocation_unit_size = 16 * 1024;
+
+	// Static FATFS object must outlive this function
+	static FATFS sd_fatfs;
+
+	esp_err_t mount_err = esp_vfs_fat_sdspi_mount("/sdcard", &host, &slot_config, &mount_config, &card);
+	if (mount_err == ESP_OK)
+	{
+		// Mount volume "0:" explicitly for direct FatFs (f_*) functions
+		FRESULT fr = f_mount(&sd_fatfs, "0:", 1);
+		if (fr == FR_OK)
+		{
+			Serial.println("SD Card mounted successfully for FatFs\n");
+			return true;
+		}
+		else
+		{
+			Serial.printf("f_mount failed with code: %d\n", fr);
+		}
+	}
+
+	return false;
+}
+
+static void initVocab(DisplayLcd* lcd, DetectorConfiguration& cfg, const MessageBundle& trackMessages, bool sdCardPresent)
+{
+	Serial.print('\n');
+	Serial.println("ISE Defect Detector");
+	Serial.print("Version: ");
+	Serial.println(VERSION_STRING);
+	Serial.print("Git Rev: ");
+	Serial.println(GIT_REV);
+
+	printMemoryUsage();
+	printNVSStats();
+
+	// Get unique words required
+	std::vector<std::string> words = getUniqueWords(trackMessages, cfg);
+
+	Serial.println("--- Unique Words Found ---");
+	for (const auto& word : words)
+	{
+		Serial.println(word.c_str());
+	}
+	Serial.println("--------------------------\n");
+
+	// Check for external vocab
+	if (sdCardPresent)
+	{
+		// Needed regardless for selection menu
+		vocabFindAvailable(cfg.vocabsAvailable);
+
+		Serial.println("------ Vocabs Found ------");
+		for (const auto& v : cfg.vocabsAvailable)
+		{
+			Serial.println(v.c_str());
+		}
+		Serial.println("--------------------------");
+
+		cfg.externalVocabPresent = loadExternalVocab(lcd, cfg.vocabSelected, words);
+
+		unsigned long startMillis = millis();
+		while (millis() - startMillis < 2000)
+		{
+			esp_task_wdt_reset();
+			vTaskDelay(pdMS_TO_TICKS(50));
+		}
+	}
+
+	Serial.print("Vocab Selected: ");
+	Serial.println(cfg.vocabSelected.c_str());
+	Serial.print("External Vocab: ");
+	Serial.println(cfg.externalVocabPresent);
+	Serial.print('\n');
+
+	// If no SD vocab, load the internal ones
+	if (!cfg.externalVocabPresent)
+	{
+		loadInternalVocab();
+	}
+}
+
+static void processAxleTimeout(uint32_t trackIdx, const DetectorConfiguration& cfg, DataBundle& trackData)
+{
+	// Calculate exit speed
+	unsigned long exitDelta = axleGetExitDeltaMicros(trackIdx);
+	if (exitDelta > 0)
+	{
+		trackData.speedFloatExit = (cfg.speedScale / 10.0) * SPEED_COEF / exitDelta;
+		if (!cfg.speedTypeEnter)
+		{
+			// Overwrite speed with exit speed
+			trackData.speed = trackData.speedFloatExit + 0.5;
+		}
+	}
+	else
+	{
+		trackData.speedFloatExit = 0;
+	}
+
+	// Calculate train length using average of entrance and exit speed
+	// Fall back to entrance speed if exit speed wasn't measured
+	double avgSpeed = 0.0;
+	if (trackData.speedFloatEnter > 0.0f && trackData.speedFloatExit > 0.0f)
+	{
+		avgSpeed = (trackData.speedFloatEnter + trackData.speedFloatExit) * 0.5;
+	}
+	else if (trackData.speedFloatEnter > 0.0f)
+	{
+		avgSpeed = trackData.speedFloatEnter;
+	}
+	else if (trackData.speedFloatExit > 0.0f)
+	{
+		avgSpeed = trackData.speedFloatExit;
+	}
+
+	unsigned long durationMicros = axleGetLatestAxleTime(trackIdx) - axleGetFirstAxleTime(trackIdx);
+	trackData.lengthFloat = static_cast<float>(avgSpeed * LENGTH_COEF * static_cast<double>(durationMicros));
+	trackData.length = static_cast<uint32_t>(trackData.lengthFloat + 0.5f);
+
+	// Print some data if leaving timeout state (-> reset)
+	Serial.print("Track ");
+	Serial.println((char)('A' + trackIdx));
+	Serial.print("Total Axles: ");
+	Serial.println(trackData.totalAxles);
+	Serial.print("Speed: ");
+	Serial.print(trackData.speed);
+	Serial.print(" (");
+	Serial.print(trackData.speedFloatEnter);
+	Serial.print(" --> ");
+	Serial.print(trackData.speedFloatExit);
+	Serial.println(")");
+	Serial.print("Length: ");
+	Serial.print(trackData.length);
+	Serial.print(" (");
+	Serial.print(trackData.lengthFloat);
+	Serial.println(")");
+	Serial.print("Duration: ");
+	Serial.print(durationMicros / 1000000.0, 3);
+	Serial.print(" s (");
+	Serial.print(durationMicros);
+	Serial.println(" us)");
+}
+
+static void processTrackStateMachines(
+	const DetectorConfiguration& cfg,
+	DataBundle data[NUM_TRACKS],
+	std::array<IrStateMachine, 2>& irStateMachines,
+	std::array<AxleStateMachine, 2>& axleStateMachines,
+	std::array<DetectorStateMachine, 2>& detectorStateMachines)
+{
+	// Update the axle counts
+	for (uint32_t i = 0; i < NUM_TRACKS; i++)
+	{
+		data[i].axleCountLive = axleGetCount(i);
+		data[i].axleTime = axleGetLatestAxleTime(i);
+	}
+
+	// Update State Machines
+	for (uint32_t i = 0; i < NUM_TRACKS; i++)
+	{
+		irStateMachines[i].update();
+		axleStateMachines[i].update();
+
+		if (AxleState::RESET == axleStateMachines[i].getCurrentState())
+		{
+			axleReset(i);
+		}
+		else
+		{
+			if ((axleGetDirection(i) > 0) && (0 == data[i].direction))
+			{
+				// Save direction
+				data[i].direction = axleGetDirection(i);
+			}
+
+			if ((axleGetEntranceDeltaMicros(i) > 0) && (0 == data[i].speed))
+			{
+				// Calculate entrance speed
+				data[i].speedFloatEnter = (cfg.speedScale / 10.0) * SPEED_COEF / (axleGetEntranceDeltaMicros(i));
+				data[i].speed = data[i].speedFloatEnter + 0.5;
+			}
+
+			if (AxleState::TIMEOUT == axleStateMachines[i].getCurrentState())
+			{
+				processAxleTimeout(i, cfg, data[i]);
+			}
+		}
+
+		// Finally, update the main detector state machine
+		detectorStateMachines[i].update();
+
+		data[i].active = (DetectorState::IDLE != detectorStateMachines[i].getCurrentState());
+	}
+}
+
+static void processSerialCommands(DetectorConfiguration& cfg)
+{
+	if (Serial.available() <= 0)
+		return;
+
+	uint8_t serialChar = Serial.read();
+	switch (serialChar)
+	{
+		case '+':
+			if (cfg.volumeStep < VOL_STEP_MAX)
+			{
+				cfg.volumeStep++;
+				audioSetVolumeStep(cfg.volumeStep);
+				saveConfiguration(&cfg);
+			}
+			break;
+		case '-':
+			if (cfg.volumeStep > 0)
+			{
+				cfg.volumeStep--;
+				audioSetVolumeStep(cfg.volumeStep);
+				saveConfiguration(&cfg);
+			}
+			break;
+		case '~':
+			Serial.print("Clearing preferences...");
+			resetConfiguration();
+			break;
+	}
+}
+
+static void processSdCardDetect(DisplayLcd* lcd, bool& sdCardInserted, unsigned long& sdDetectTime)
+{
+	if (sdCardInserted)
+	{
+		if (1 == gpio_get_level(SDDET))
+		{
+			// Card removed
+			if ((millis() - sdDetectTime) > 500)  // Need 500ms of continuous removal
+			{
+				Serial.println("SD Card Removed");
+				sdCardInserted = false;
+				handleSdCardRemoved(lcd);
+			}
+		}
+		else
+		{
+			sdDetectTime = millis();
+		}
+	}
+	else
+	{
+		if (0 == gpio_get_level(SDDET))
+		{
+			// Card inserted
+			if ((millis() - sdDetectTime) > 500)  // Need 500ms of continuous insertion
+			{
+				Serial.println("SD Card Inserted");
+				sdCardInserted = true;
+				handleSdCardInserted(lcd);
+			}
+		}
+		else
+		{
+			sdDetectTime = millis();
+		}
+	}
+}
+
+
 void loop()
 {
 	DetectorConfiguration cfg;
@@ -179,7 +507,6 @@ void loop()
 	bool oldDisplayPresent = true;
 	bool lcdRefresh = false;
 
-	bool sdCardPresent = false;
 	cfg.externalConfigPresent = false;
 	cfg.externalVocabPresent = false;
 
@@ -227,84 +554,9 @@ void loop()
 	audioSetVolumeDownCoef(8);
 	audioSetPttDelay(100 * cfg.pttDelay);
 
+	showSplashScreen(lcd);
 
-	// Show splash screen
-	lcd->clear();
-	lcd->backlightOn();
-	uint8_t copyright[8] = {
-		0b01110, 
-		0b11011, 
-		0b10101, 
-		0b10111, 
-		0b10101, 
-		0b11011, 
-		0b01110, 
-		0b00000};
-	lcd->createCustomChar(0, copyright);
-
-	lcd->gotoxy(3,0);
-	lcd->print("Talking Defect");
-	lcd->gotoxy(2,1);
-	lcd->print("Detector ");
-	lcd->print(VERSION_STRING);
-	lcd->gotoxy(2,2);
-	lcd->print("Iowa Scaled Engr");
-	lcd->gotoxy(2,3);
-	lcd->print("www.iascaled.com");
-
-	// Direct FatFs Mount via ESP-IDF VFS SDSPI Driver
-	sdmmc_card_t *card = NULL;
-	sdmmc_host_t host = SDSPI_HOST_DEFAULT();
-	host.slot = SPI2_HOST;
-
-	// Ensure pins are correctly defined and reset
-	gpio_reset_pin((gpio_num_t)SDMOSI);
-	gpio_reset_pin((gpio_num_t)SDMISO);
-	gpio_reset_pin((gpio_num_t)SDCLK);
-	gpio_reset_pin((gpio_num_t)SDCS);
-
-	spi_bus_config_t bus_cfg = {};
-	bus_cfg.mosi_io_num = (gpio_num_t)SDMOSI;
-	bus_cfg.miso_io_num = (gpio_num_t)SDMISO;
-	bus_cfg.sclk_io_num = (gpio_num_t)SDCLK;
-	bus_cfg.quadwp_io_num = -1;
-	bus_cfg.quadhd_io_num = -1;
-	bus_cfg.max_transfer_sz = 0; // Let driver calculate default max transfer size
-
-	// Initialize SPI bus using SPI_DMA_CH_AUTO
-	esp_err_t bus_err = spi_bus_initialize(SPI2_HOST, &bus_cfg, SPI_DMA_CH_AUTO);
-	if (bus_err != ESP_OK && bus_err != ESP_ERR_INVALID_STATE)
-	{
-	    Serial.printf("SPI Bus Init Failed: %s (0x%X)\n", esp_err_to_name(bus_err), bus_err);
-	}
-
-	sdspi_device_config_t slot_config = SDSPI_DEVICE_CONFIG_DEFAULT();
-	slot_config.gpio_cs = (gpio_num_t)SDCS;
-	slot_config.host_id = SPI2_HOST;
-
-	esp_vfs_fat_mount_config_t mount_config = {};
-	mount_config.format_if_mount_failed = false;
-	mount_config.max_files = 5;
-	mount_config.allocation_unit_size = 16 * 1024;
-
-	// Declare a global or static FATFS object
-	static FATFS sd_fatfs;
-
-	esp_err_t mount_err = esp_vfs_fat_sdspi_mount("/sdcard", &host, &slot_config, &mount_config, &card);
-	if (mount_err == ESP_OK)
-	{
-		// Mount volume "0:" explicitly for direct FatFs (f_*) functions
-		FRESULT fr = f_mount(&sd_fatfs, "0:", 1);
-		if (fr == FR_OK)
-		{
-			sdCardPresent = true;
-			Serial.println("SD Card mounted successfully for FatFs\n");
-		}
-		else
-		{
-			Serial.printf("f_mount failed with code: %d\n", fr);
-		}
-	}
+	bool sdCardPresent = mountSdCard();
 
 	// Read external config file if SD card is present
 	if (sdCardPresent)
@@ -342,69 +594,13 @@ void loop()
 		vTaskDelay(pdMS_TO_TICKS(50));
 	}
 
-	Serial.print('\n');
-	Serial.println("ISE Defect Detector");
-	Serial.print("Version: ");
-	Serial.println(VERSION_STRING);
-	Serial.print("Git Rev: ");
-	Serial.println(GIT_REV);
+	initVocab(lcd, cfg, trackMessages, sdCardPresent);
 
-	printMemoryUsage();
-	printNVSStats();
-
-	// Get unique words required
-	std::vector<std::string> words = getUniqueWords(trackMessages, cfg);
-
-	Serial.println("--- Unique Words Found ---");
-	for (const auto& word : words)
-	{
-		Serial.println(word.c_str());
-	}
-	Serial.println("--------------------------\n");
-
-	// Check for external vocab
-	if(sdCardPresent)
-	{
-		// Needed regardless for selection menu
-		vocabFindAvailable(cfg.vocabsAvailable);
-
-		Serial.println("------ Vocabs Found ------");
-		for (const auto& v : cfg.vocabsAvailable)
-		{
-			Serial.println(v.c_str());
-		}
-		Serial.println("--------------------------");
-
-		cfg.externalVocabPresent = loadExternalVocab(lcd, cfg.vocabSelected, words);
-
-		unsigned long startMillis = millis();
-		while(millis() - startMillis < 2000)
-		{
-			esp_task_wdt_reset();
-			vTaskDelay(pdMS_TO_TICKS(50));
-		}
-	}
-	
-	Serial.print("Vocab Selected: ");
-	Serial.println(cfg.vocabSelected.c_str());
-	Serial.print("External Vocab: ");
-	Serial.println(cfg.externalVocabPresent);
-	Serial.print('\n');
-
-	// If no SD vocab, load the internal ones
-	if(!cfg.externalVocabPresent)
-	{
-		loadInternalVocab();
-	}
-
-	//  Initialize temperature after config is loaded, but before menu starts running
+	// Initialize temperature after config is loaded, but before menu starts running
 	temperatureMgr.begin();
-
-
 
 	menuManager.begin();
 	menuManager.process();  // Call once here to get things going
-
 
 	// Print configuration values
 	Serial.println("Messages:");
@@ -504,181 +700,10 @@ clrTestPoint(TP2);
 			temperatureMgr.update();
 		}
 		
-		// Update the axle counts
-		data[0].axleCountLive = axleGetCount(0);
-		data[0].axleTime = axleGetLatestAxleTime(0);
-		data[1].axleCountLive = axleGetCount(1);
-		data[1].axleTime = axleGetLatestAxleTime(1);
-
-		// Update State Machines
-		for(uint32_t i = 0; i<NUM_TRACKS; i++)
-		{
-			irStateMachines[i].update();
-			axleStateMachines[i].update();
-
-			if(AxleState::RESET == axleStateMachines[i].getCurrentState())
-			{
-				axleReset(i);
-			}
-			else
-			{
-				if((axleGetDirection(i) > 0) && (0 == data[i].direction))
-				{
-					// Save direction
-					data[i].direction = axleGetDirection(i);
-				}
-
-				if((axleGetEntranceDeltaMicros(i) > 0) && (0 == data[i].speed))
-				{
-					// Calculate entrance speed
-					data[i].speedFloatEnter = (cfg.speedScale / 10.0) * SPEED_COEF / (axleGetEntranceDeltaMicros(i));
-					data[i].speed = data[i].speedFloatEnter + 0.5;
-				}
-
-				if(AxleState::TIMEOUT == axleStateMachines[i].getCurrentState())
-				{
-					// Calculate exit speed
-					unsigned long exitDelta = axleGetExitDeltaMicros(i);
-					if(exitDelta > 0)
-					{
-						data[i].speedFloatExit = (cfg.speedScale / 10.0) * SPEED_COEF / exitDelta;
-						if(!cfg.speedTypeEnter)
-						{
-							// Overwrite speed with exit speed
-							data[i].speed = data[i].speedFloatExit + 0.5;
-						}
-					}
-					else
-					{
-						data[i].speedFloatExit = 0;
-					}
-
-					// Calculate train length using average of entrance and exit speed
-					// Fall back to entrance speed if exit speed wasn't measured
-					double avgSpeed = 0.0;
-					if(data[i].speedFloatEnter > 0.0f && data[i].speedFloatExit > 0.0f)
-					{
-						avgSpeed = (data[i].speedFloatEnter + data[i].speedFloatExit) * 0.5;
-					}
-					else if(data[i].speedFloatEnter > 0.0f)
-					{
-						avgSpeed = data[i].speedFloatEnter;
-					}
-					else if(data[i].speedFloatExit > 0.0f)
-					{
-						avgSpeed = data[i].speedFloatExit;
-					}
-
-					unsigned long durationMicros = axleGetLatestAxleTime(i) - axleGetFirstAxleTime(i);
-					data[i].lengthFloat = static_cast<float>(avgSpeed * LENGTH_COEF * static_cast<double>(durationMicros));
-					data[i].length = static_cast<uint32_t>(data[i].lengthFloat + 0.5f);
-
-					// Print some data if leaving timeout state (-> reset)
-					Serial.print("Track ");
-					Serial.println((char)('A' + i));
-					Serial.print("Total Axles: ");
-					Serial.println(data[i].totalAxles);
-					Serial.print("Speed: ");
-					Serial.print(data[i].speed);
-					Serial.print(" (");
-					Serial.print(data[i].speedFloatEnter);
-					Serial.print(" --> ");
-					Serial.print(data[i].speedFloatExit);
-					Serial.println(")");
-					Serial.print("Length: ");
-					Serial.print(data[i].length);
-					Serial.print(" (");
-					Serial.print(data[i].lengthFloat);
-					Serial.println(")");
-					Serial.print("Duration: ");
-					Serial.print(durationMicros / 1000000.0, 3);
-					Serial.print(" s (");
-					Serial.print(durationMicros);
-					Serial.println(" us)");
-				}
-			}
-
-			//  Finally, update the main detector state machine
-			detectorStateMachines[i].update();
-
-			if(DetectorState::IDLE == detectorStateMachines[i].getCurrentState())
-			{
-				data[i].active = false;
-			}
-			else
-			{
-				data[i].active = true;
-			}
-		}
-
-		// Check for serial input
-		if(Serial.available() > 0)
-		{
-			uint8_t serialChar = Serial.read();
-			switch(serialChar)
-			{
-				case '+':
-					if(cfg.volumeStep < VOL_STEP_MAX)
-					{
-						cfg.volumeStep++;
-						audioSetVolumeStep(cfg.volumeStep);
-						saveConfiguration(&cfg);
-					}
-					break;
-				case '-':
-					if(cfg.volumeStep > 0)
-					{
-						cfg.volumeStep--;
-						audioSetVolumeStep(cfg.volumeStep);
-						saveConfiguration(&cfg);
-					}
-					break;
-				case '~':
-					Serial.print("Clearing preferences...");
-					resetConfiguration();
-					break;
-			}
-		}
-
-
-
-
-		if(sdCardInserted)
-		{
-			if(1 == gpio_get_level(SDDET))
-			{
-				// Card removed
-				if((millis() - sdDetectTime) > 500)  //  Need 500ms of continuous removal
-				{
-					Serial.println("SD Card Removed");
-					sdCardInserted = false;
-					handleSdCardRemoved(lcd);
-				}
-			}
-			else
-			{
-				sdDetectTime = millis();
-			}
-		}
-		else
-		{
-			if(0 == gpio_get_level(SDDET))
-			{
-				// Card inserted
-				if((millis() - sdDetectTime) > 500)  //  Need 500ms of continuous insertion
-				{
-					Serial.println("SD Card Inserted");
-					sdCardInserted = true;
-					handleSdCardInserted(lcd);
-				}
-			}
-			else
-			{
-				sdDetectTime = millis();
-			}
-		}
+		processTrackStateMachines(cfg, data, irStateMachines, axleStateMachines, detectorStateMachines);
+		processSerialCommands(cfg);
+		processSdCardDetect(lcd, sdCardInserted, sdDetectTime);
 
 		vTaskDelay(1);
 	}
-
 }
