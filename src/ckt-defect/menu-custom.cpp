@@ -1012,17 +1012,28 @@ void MenuConfigCode::onEnter()
 {
 	Menu::onEnter();
 	configCode = getConfigurationString(&cfg);
+	currentPage = 0;
+	Serial.printf("Config Code (%u chars): %s\n", static_cast<unsigned>(configCode.length()), configCode.c_str());
 }
 
 MenuEvent MenuConfigCode::update()
 {
 	disp->backlightOn();
 
-	// Render code across lines 0, 1, 2 (Rows 0, 1, 2) - No title header
+	const size_t charsPerPage = 60; // 3 rows x 20 columns
+	const size_t totalPages = (configCode.length() > 0) ? ((configCode.length() + charsPerPage - 1) / charsPerPage) : 1;
+	if (currentPage >= totalPages)
+	{
+		currentPage = totalPages - 1;
+	}
+
+	const size_t pageOffset = currentPage * charsPerPage;
+
+	// Render current page across rows 0, 1, 2 (60 characters per page)
 	for (size_t row = 0; row < 3; row++)
 	{
 		std::string line;
-		size_t start = row * 20;
+		size_t start = pageOffset + row * 20;
 		if (start < configCode.length())
 		{
 			line = configCode.substr(start, 20);
@@ -1035,9 +1046,22 @@ MenuEvent MenuConfigCode::update()
 		disp->print(line.c_str());
 	}
 
-	// Line 3 (Row 3): Clear columns 0-15 and display BACK at column 16 (Button 4 position)
+	// Row 3: Navigation buttons (PREV / NEXT + page indicator when multi-page) and BACK
+	char footer[21];
+	if (totalPages > 1)
+	{
+		const char* prevLabel = (currentPage > 0) ? "PREV" : "    ";
+		const char* nextLabel = (currentPage + 1 < totalPages) ? "NEXT" : "    ";
+		char pageBuf[24];
+		snprintf(pageBuf, sizeof(pageBuf), "%u/%u", static_cast<unsigned>(currentPage + 1), static_cast<unsigned>(totalPages));
+		snprintf(footer, sizeof(footer), "%.4s %.4s %-5.5s BACK", prevLabel, nextLabel, pageBuf);
+	}
+	else
+	{
+		snprintf(footer, sizeof(footer), "                BACK");
+	}
 	disp->gotoxy(0, 3);
-	disp->print("                BACK");
+	disp->print(footer);
 
 	DisplayEvent ev;
 	if (getMenuInputEvent(&ev))
@@ -1046,6 +1070,18 @@ MenuEvent MenuConfigCode::update()
 		{
 			switch (ev.keyNum)
 			{
+				case 1: // PREV page
+					if (currentPage > 0)
+					{
+						currentPage--;
+					}
+					break;
+				case 2: // NEXT page
+					if (currentPage + 1 < totalPages)
+					{
+						currentPage++;
+					}
+					break;
 				case 4: // BACK
 					return MenuEvent::BACK;
 			}

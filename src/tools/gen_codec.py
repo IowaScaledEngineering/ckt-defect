@@ -217,16 +217,23 @@ def generate_yaml_schema(schema_version, limits, fields, output_yaml_path):
             expanded_fields.append(item)
             total_bits += f["bits"]
 
-    # CRC-16 adds 16 bits
-    total_bits_with_crc = total_bits + 16
-    char_count = (total_bits_with_crc + 4) // 5
+    # Account for BitWriter::flush() byte-alignment padding before appending CRC-16 (16 bits).
+    # Each 6-digit varint (0..999999) encodes in 1 byte (8 bits) min to 3 bytes (24 bits) max.
+    payload_bits_min = 6 + sum(f["bits"] for f in expanded_fields)
+    payload_bits_max = 6 + sum(24 if f["encoding"] == "varint" else f["bits"] for f in expanded_fields)
+    total_bits_min = ((payload_bits_min + 7) // 8) * 8 + 16
+    total_bits_max = ((payload_bits_max + 7) // 8) * 8 + 16
+    char_count_min = (total_bits_min + 4) // 5
+    char_count_max = (total_bits_max + 4) // 5
 
     schema_data = {
         "schema_version": schema_version,
         "format": "Crockford Base32 with CRC-16-CCITT",
-        "total_bits_min": total_bits_with_crc,
-        "base32_length_min": char_count,
-        "max_allowed_characters": 60,
+        "total_bits_min": total_bits_min,
+        "total_bits_max": total_bits_max,
+        "base32_length_min": char_count_min,
+        "base32_length_max": char_count_max,
+        "chars_per_lcd_page": 60,
         "limits": limits,
         "fields": expanded_fields
     }
@@ -234,7 +241,7 @@ def generate_yaml_schema(schema_version, limits, fields, output_yaml_path):
     with open(output_yaml_path, "w", encoding="utf-8") as f:
         yaml.dump(schema_data, f, sort_keys=False, default_flow_style=False)
 
-    print(f"[OK] Generated YAML schema: {output_yaml_path} ({total_bits_with_crc} bits, ~{char_count} Base32 chars)")
+    print(f"[OK] Generated YAML schema: {output_yaml_path} ({total_bits_min}-{total_bits_max} bits, {char_count_min}-{char_count_max} Base32 chars)")
     return schema_data, expanded_fields
 
 def generate_cpp_header(schema_version, limits, fields, expanded_fields, output_h_path):
@@ -272,10 +279,15 @@ def generate_cpp_header(schema_version, limits, fields, expanded_fields, output_
     lines.append("static_assert(MILEPOST_MAX < (1 << 17), \"MILEPOST_MAX exceeds allocated 17 bits!\");")
     lines.append("")
 
-    # Calculate total minimum bits for LCD check
-    total_bits = 6 + sum(f["bits"] for f in expanded_fields) + 16
-    lines.append(f"// Total minimum bit footprint: {total_bits} bits")
-    lines.append(f"static_assert({total_bits} <= 300, \"Configuration code exceeds 60-character (300-bit) LCD limit!\");")
+    # Compute exact flushed min/max bitstream footprint (including byte-alignment flush + CRC-16)
+    payload_bits_min = 6 + sum(f["bits"] for f in expanded_fields)
+    payload_bits_max = 6 + sum(24 if f["encoding"] == "varint" else f["bits"] for f in expanded_fields)
+    total_bits_min = ((payload_bits_min + 7) // 8) * 8 + 16
+    total_bits_max = ((payload_bits_max + 7) // 8) * 8 + 16
+    char_count_min = (total_bits_min + 4) // 5
+    char_count_max = (total_bits_max + 4) // 5
+    lines.append(f"// Flushed bitstream footprint (with CRC-16): {total_bits_min}-{total_bits_max} bits ({char_count_min}-{char_count_max} Base32 chars)")
+    lines.append(f"// MenuConfigCode pages across 60-character (3x20) LCD screens automatically.")
     lines.append("")
 
     # Codec Classes and functions

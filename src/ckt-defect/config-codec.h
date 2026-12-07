@@ -26,8 +26,8 @@ static_assert((PTT_DELAY_MAX / 100) < (1 << 5), "PTT_DELAY_MAX exceeds allocated
 static_assert((MIN_AXLE_TIME_MAX / 100) < (1 << 8), "MIN_AXLE_TIME_MAX exceeds allocated 8 bits!");
 static_assert(MILEPOST_MAX < (1 << 17), "MILEPOST_MAX exceeds allocated 17 bits!");
 
-// Total minimum bit footprint: 250 bits
-static_assert(250 <= 300, "Configuration code exceeds 60-character (300-bit) LCD limit!");
+// Flushed bitstream footprint (with CRC-16): 256-368 bits (52-74 Base32 chars)
+// MenuConfigCode pages across 60-character (3x20) LCD screens automatically.
 
 namespace config_codec {
 

@@ -157,6 +157,7 @@ class MenuConfigCode : public Menu
 private:
 	const DetectorConfiguration &cfg;
 	std::string configCode;
+	size_t currentPage = 0;
 
 public:
 	MenuConfigCode(const std::string &name, const DetectorConfiguration &c)

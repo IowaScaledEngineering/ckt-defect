@@ -1,8 +1,10 @@
 schema_version: 1
 format: Crockford Base32 with CRC-16-CCITT
-total_bits_min: 250
-base32_length_min: 50
-max_allowed_characters: 60
+total_bits_min: 256
+total_bits_max: 368
+base32_length_min: 52
+base32_length_max: 74
+chars_per_lcd_page: 60
 limits:
   ENTRANCE_AXLES_MIN: 0
   ENTRANCE_AXLES_MAX: 10
