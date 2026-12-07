@@ -209,8 +209,6 @@ void DetectorStateMachine::enqueueMessageInternal(const std::string& spokenMsg, 
 		data->lastDisplayMsg.clear();
 	}
 
-	parserQueuePush(obj);
-
 	Serial.print("--> ");
 	Serial.println(obj->msg.c_str());
 	if (dispMsg != nullptr)
@@ -219,6 +217,8 @@ void DetectorStateMachine::enqueueMessageInternal(const std::string& spokenMsg, 
 		Serial.println(obj->displayMsg.c_str());
 		Serial.println("--------------------");
 	}
+
+	parserQueuePush(obj);
 	printMemoryUsage();
 }
 
