@@ -399,7 +399,7 @@ clrTestPoint(TP3);
 					}
 					playerState = PLAYER_FLUSH;
 				}
-				else if(wavSound.wav->available())
+				else if(wavSound.wav->available() >= 2)
 				{
 					// Sound not done, more samples available
 					timeoutStartTime = millis();

@@ -79,7 +79,7 @@ SdSound::SdSound(const std::string& fname, size_t numBytes, size_t offset, uint1
 	}
 
 	dataOffset = offset;
-	dataSize = numBytes;
+	dataSize = numBytes & ~static_cast<size_t>(1);
 	sampleRate = sr;
 	startCluster = cluster;
 	memset(&wavFile, 0, sizeof(FIL));
@@ -91,6 +91,8 @@ SdSound::~SdSound()
 
 void SdSound::open(void)
 {
+	bool opened = false;
+
 	if (startCluster != 0)
 	{
 		FATFS *fs = NULL;
@@ -108,14 +110,14 @@ void SdSound::open(void)
 			wavFile.flag = FA_READ;
 
 			// Fast-seek straight to the PCM payload offset
-			f_lseek(&wavFile, dataOffset);
+			opened = (f_lseek(&wavFile, dataOffset) == FR_OK);
 		}
 		else
 		{
 			// Fallback if filesystem handle query fails
 			if (f_open(&wavFile, fileName.c_str(), FA_READ) == FR_OK)
 			{
-				f_lseek(&wavFile, dataOffset);
+				opened = (f_lseek(&wavFile, dataOffset) == FR_OK);
 			}
 		}
 	}
@@ -124,11 +126,16 @@ void SdSound::open(void)
 		// Fallback for files without a cached start cluster
 		if (f_open(&wavFile, fileName.c_str(), FA_READ) == FR_OK)
 		{
-			f_lseek(&wavFile, dataOffset);
+			opened = (f_lseek(&wavFile, dataOffset) == FR_OK);
 		}
 	}
 
-	byteCount = 0;
+	if (!opened && wavFile.obj.fs != NULL)
+	{
+		f_close(&wavFile);
+	}
+
+	byteCount = opened ? 0 : dataSize;
 	fileBufferLength = 0;
 	fileBufferPosition = 0;
 }
@@ -143,44 +150,47 @@ size_t SdSound::fileBufferAvailable(void)
 
 int16_t SdSound::getNextSample(void)
 {
-	size_t bytesToRead;
-	UINT bytesRead = 0;
+	size_t buffered = fileBufferAvailable();
+	size_t unreadInFile = (available() > buffered) ? (available() - buffered) : 0;
 
-	if( (fileBufferAvailable() < 2) && available() )
+	if ((buffered < 2) && (unreadInFile > 0))
 	{
-		// We're out of bytes (or had an odd number for some strange reason)
-		// and there's more of the file to grab, so grab it
-		if(available() < FILE_BUFFER_SIZE)
+		// Preserve any trailing odd byte so 16-bit PCM stays aligned across reads
+		if (buffered == 1)
 		{
-			bytesToRead = available();
-		}
-		else
-		{
-			bytesToRead = FILE_BUFFER_SIZE;
-		}
-
-		if (f_read(&wavFile, fileBuffer, bytesToRead, &bytesRead) == FR_OK)
-		{
-			fileBufferLength = bytesRead;
-		}
-		else
-		{
-			fileBufferLength = 0;
+			fileBuffer[0] = fileBuffer[fileBufferPosition];
 		}
 		fileBufferPosition = 0;
+
+		size_t space = FILE_BUFFER_SIZE - buffered;
+		size_t bytesToRead = (unreadInFile < space) ? unreadInFile : space;
+		UINT bytesRead = 0;
+
+		if (f_read(&wavFile, fileBuffer + buffered, bytesToRead, &bytesRead) == FR_OK && bytesRead > 0)
+		{
+			fileBufferLength = buffered + bytesRead;
+		}
+		else
+		{
+			// Read error or premature EOF: mark stream finished to avoid hanging audioPump
+			fileBufferLength = 0;
+			byteCount = dataSize;
+			return 0;
+		}
 	}
 
-	if(fileBufferAvailable() >= 2)
+	if (fileBufferAvailable() >= 2)
 	{
 		// We have at least 2 bytes in the local buffer
-		sampleValue = *((int16_t *)(fileBuffer+fileBufferPosition));
+		sampleValue = *((int16_t *)(fileBuffer + fileBufferPosition));
 		fileBufferPosition += 2;
 		byteCount += 2;
 		return sampleValue;
 	}
 	else
 	{
-		// We got called even though there was nothing to send
+		// No complete 16-bit sample remains
+		byteCount = dataSize;
 		return 0;
 	}
 }
@@ -199,7 +209,7 @@ MemSound::MemSound(const std::string& name, const uint8_t *sound, size_t numByte
 {
 	soundName = name;
 	dataPtr = sound;
-	dataSize = numBytes;
+	dataSize = numBytes & ~static_cast<size_t>(1);
 	sampleRate = sr;
 }
 MemSound::~MemSound()

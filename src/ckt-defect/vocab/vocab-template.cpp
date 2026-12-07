@@ -280,9 +280,24 @@ bool validateWavFile(FIL *wavFile, const char* fileName, struct WavData *wavData
 
 	FSIZE_t dataStart = f_tell(wavFile);
 	FSIZE_t fileSize = f_size(wavFile);
-	if (dataStart < fileSize && wavDataSize > (fileSize - dataStart))
+	if (dataStart >= fileSize)
 	{
-		wavDataSize = static_cast<uint32_t>(fileSize - dataStart);
+		Serial.print("! Empty data section: ");
+		Serial.println(fileName);
+		return false;
+	}
+	FSIZE_t remaining = fileSize - dataStart;
+	if (wavDataSize > remaining)
+	{
+		wavDataSize = static_cast<uint32_t>(remaining);
+	}
+	// Align to whole 16-bit PCM samples and reject empty payloads
+	wavDataSize &= ~1U;
+	if (wavDataSize == 0)
+	{
+		Serial.print("! Empty data section: ");
+		Serial.println(fileName);
+		return false;
 	}
 	wavData->wavDataSize = wavDataSize;
 	wavData->dataStartPosition = dataStart;
