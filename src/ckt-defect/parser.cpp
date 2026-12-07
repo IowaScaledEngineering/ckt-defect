@@ -58,9 +58,11 @@ bool parserQueueEmpty(void)
 		return false;
 }
 
-void parserQueuePush(ParserObject* obj)
+bool parserQueuePush(ParserObject* obj, TickType_t ticksToWait)
 {
-	xQueueSend(parserQueue, &obj, portMAX_DELAY);
+	if(parserQueue == NULL || obj == nullptr)
+		return false;
+	return xQueueSend(parserQueue, &obj, ticksToWait) == pdTRUE;
 }
 
 BaseType_t parserQueuePop(ParserObject** obj)

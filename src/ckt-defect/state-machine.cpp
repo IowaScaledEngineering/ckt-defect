@@ -218,7 +218,11 @@ void DetectorStateMachine::enqueueMessageInternal(const std::string& spokenMsg, 
 		Serial.println("--------------------");
 	}
 
-	parserQueuePush(obj);
+	if (!parserQueuePush(obj, 0))
+	{
+		Serial.println("! Warning: parserQueue full, dropping message");
+		delete obj;
+	}
 	printMemoryUsage();
 }
 

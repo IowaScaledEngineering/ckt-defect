@@ -32,7 +32,7 @@ struct ParserObject {
 };
 
 bool parserQueueEmpty(void);
-void parserQueuePush(ParserObject* obj);
+bool parserQueuePush(ParserObject* obj, TickType_t ticksToWait = 0);
 BaseType_t parserQueuePop(ParserObject** obj);
 void parserInit(void);
 void parserTerminate(void);

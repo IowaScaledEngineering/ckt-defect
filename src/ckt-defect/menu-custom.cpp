@@ -411,17 +411,22 @@ MenuEvent MenuHome::update()
 						ParserObject* obj = new ParserObject();
 						obj->msg = data[trackIdx].lastSpokenMsg;
 						obj->displayMsg = data[trackIdx].lastDisplayMsg;
-						parserQueuePush(obj);
-
-						if (!data[trackIdx].lastDisplayMsg.empty())
+						if (parserQueuePush(obj, 0))
 						{
-							lastDisplayedMessage = data[trackIdx].lastDisplayMsg;
-						}
-						state = MenuHomeState::MESSAGE;
+							if (!data[trackIdx].lastDisplayMsg.empty())
+							{
+								lastDisplayedMessage = data[trackIdx].lastDisplayMsg;
+							}
+							state = MenuHomeState::MESSAGE;
 
-						backlightState = true;
-						delayBacklightOff = false;
-						disp->backlightOn();
+							backlightState = true;
+							delayBacklightOff = false;
+							disp->backlightOn();
+						}
+						else
+						{
+							delete obj;
+						}
 
 						waitStartTime = millis(); // Reset wait timer on repeat press
 						data[trackIdx].lastSpokenMsgTime = millis(); // Reset repeat timeout timer
