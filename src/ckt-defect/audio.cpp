@@ -439,8 +439,8 @@ clrTestPoint(TP3);
 						mixedValue += (int32_t)filteredNoise;
 					}
 
-					// Apply main audio volume calculation on the mixed sample
-					int32_t adjustedValue = mixedValue * audioVolume / volumeLevels[VOL_STEP_NOM];
+					// Apply main audio volume calculation on the mixed sample (64-bit to prevent signed overflow)
+					int64_t adjustedValue = (static_cast<int64_t>(mixedValue) * audioVolume) / volumeLevels[VOL_STEP_NOM];
 					if(adjustedValue > 32767)
 						sampleValue = 32767;
 					else if(adjustedValue < -32768)
