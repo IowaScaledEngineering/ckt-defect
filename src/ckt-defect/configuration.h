@@ -38,7 +38,7 @@ LICENSE:
 #define MIN_SPEED_MAX                 50
 
 #define SPEED_SCALE_MIN               0
-#define SPEED_SCALE_MAX               999   // deciscale (0.0 to 99.9)
+#define SPEED_SCALE_MAX               9999  // deciscale (0.0 to 999.9)
 
 #define DETECTOR_TIMEOUT_MIN          2
 #define DETECTOR_TIMEOUT_MAX          30
@@ -64,7 +64,7 @@ LICENSE:
 #define MIN_AXLE_TIME_STEP_US         100
 
 #define MILEPOST_MIN                  0
-#define MILEPOST_MAX                  9999  // decimiles (0.0 to 999.9)
+#define MILEPOST_MAX                  99999 // decimiles (0.0 to 9999.9)
 
 // ============================================================================
 // CONFIG CODEC ANNOTATIONS & PACKING SPECIFICATION (Proposal C)
@@ -114,7 +114,7 @@ struct DetectorConfiguration {
 	// Milepost & Tracks
 	bool                     milepostEnable;                      // Enable for built-in messages
 	bool                     milepostDisplay;                     // Enable for homescreen display
-	uint16_t                 milepost;                            // @bits: 14 (Units = decimiles)
+	uint32_t                 milepost;                            // @bits: 17 (Units = decimiles)
 	bool                     trackNameEnable;                     // Enable for built-in messages
 	uint8_t                  trackNameId[NUM_TRACKS];             // @bits: 3
 	std::string              trackName[NUM_TRACKS];               // Volatile value, not stored in NVM
@@ -141,7 +141,7 @@ struct DetectorConfiguration {
 	bool                     speedUnitsMph;                       // True = mph, False = kph
 	bool                     speedTypeEnter;                      // True = entrance speed, False = exit speed
 	uint8_t                  minSpeed;                            // @bits: 6
-	uint16_t                 speedScale;                          // @bits: 10 (Units = deciscale)
+	uint16_t                 speedScale;                          // @bits: 14 (Units = deciscale)
 	bool                     tooSlowInExitMsg;                    // True = in exit message, False = standalone message
 
 	// Length

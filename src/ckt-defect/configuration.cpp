@@ -116,7 +116,7 @@ void loadConfiguration(DetectorConfiguration* cfg)
 
 	cfg->milepostEnable = preferences.getBool("mpEn", MILEPOST_EN_DEFAULT);
 	cfg->milepostDisplay = preferences.getBool("mpDisp", MILEPOST_DISP_DEFAULT);
-	cfg->milepost = preferences.getUShort("mp", MILEPOST_DEFAULT);
+	cfg->milepost = preferences.getUInt("mp", MILEPOST_DEFAULT);
 
 	cfg->trackNameEnable = preferences.getBool("trkNameEn", TRACK_NAME_EN_DEFAULT);
 	for(uint32_t i=0; i<NUM_TRACKS; i++)
@@ -269,8 +269,8 @@ void saveConfiguration(DetectorConfiguration* cfg)
 	if(cfg->milepostDisplay != preferences.getBool("mpDisp", !cfg->milepostDisplay))
 		preferences.putBool("mpDisp", cfg->milepostDisplay);
 
-	if(cfg->milepost != preferences.getUShort("mp", ~cfg->milepost))
-		preferences.putUShort("mp", cfg->milepost);
+	if(cfg->milepost != preferences.getUInt("mp", ~cfg->milepost))
+		preferences.putUInt("mp", cfg->milepost);
 
 	if(cfg->trackNameEnable != preferences.getBool("trkNameEn", !cfg->trackNameEnable))
 		preferences.putBool("trkNameEn", cfg->trackNameEnable);

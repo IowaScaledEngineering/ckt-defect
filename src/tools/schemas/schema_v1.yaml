@@ -1,7 +1,7 @@
 schema_version: 1
 format: Crockford Base32 with CRC-16-CCITT
-total_bits_min: 243
-base32_length_min: 49
+total_bits_min: 250
+base32_length_min: 50
 max_allowed_characters: 60
 limits:
   ENTRANCE_AXLES_MIN: 0
@@ -11,7 +11,7 @@ limits:
   MIN_SPEED_MIN: 0
   MIN_SPEED_MAX: 50
   SPEED_SCALE_MIN: 0
-  SPEED_SCALE_MAX: 999
+  SPEED_SCALE_MAX: 9999
   DETECTOR_TIMEOUT_MIN: 2
   DETECTOR_TIMEOUT_MAX: 30
   SUMMARY_DISP_TIME_MIN: 2
@@ -29,7 +29,7 @@ limits:
   MIN_AXLE_TIME_MAX: 25000
   MIN_AXLE_TIME_STEP_US: 100
   MILEPOST_MIN: 0
-  MILEPOST_MAX: 9999
+  MILEPOST_MAX: 99999
 fields:
 - name: volumeStep
   member: volumeStep
@@ -79,9 +79,9 @@ fields:
 - name: milepost
   member: milepost
   category: Milepost & Tracks
-  cpp_type: uint16_t
+  cpp_type: uint32_t
   encoding: bits
-  bits: 14
+  bits: 17
   unit: decimiles
   display_unit: MP
   divisor: 10
@@ -192,7 +192,7 @@ fields:
   category: Speed
   cpp_type: uint16_t
   encoding: bits
-  bits: 10
+  bits: 14
   unit: deciscale
   display_unit: x
   divisor: 10

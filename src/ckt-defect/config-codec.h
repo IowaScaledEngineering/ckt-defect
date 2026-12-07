@@ -16,7 +16,7 @@
 static_assert(ENTRANCE_AXLES_MAX < (1 << 4), "ENTRANCE_AXLES_MAX exceeds allocated 4 bits!");
 static_assert(MIN_AXLES_MAX < (1 << 7), "MIN_AXLES_MAX exceeds allocated 7 bits!");
 static_assert(MIN_SPEED_MAX < (1 << 6), "MIN_SPEED_MAX exceeds allocated 6 bits!");
-static_assert(SPEED_SCALE_MAX < (1 << 10), "SPEED_SCALE_MAX exceeds allocated 10 bits!");
+static_assert(SPEED_SCALE_MAX < (1 << 14), "SPEED_SCALE_MAX exceeds allocated 14 bits!");
 static_assert(DETECTOR_TIMEOUT_MAX < (1 << 5), "DETECTOR_TIMEOUT_MAX exceeds allocated 5 bits!");
 static_assert(SUMMARY_DISP_TIME_MAX < (1 << 6), "SUMMARY_DISP_TIME_MAX exceeds allocated 6 bits!");
 static_assert(MSG_REPEAT_TIMEOUT_MAX < (1 << 6), "MSG_REPEAT_TIMEOUT_MAX exceeds allocated 6 bits!");
@@ -24,10 +24,10 @@ static_assert((TEMPERATURE_MAX + 100) < (1 << 8), "TEMPERATURE_MAX (+offset 100)
 static_assert(MAX_DEFECTS_MAX < (1 << 4), "MAX_DEFECTS_MAX exceeds allocated 4 bits!");
 static_assert((PTT_DELAY_MAX / 100) < (1 << 5), "PTT_DELAY_MAX exceeds allocated 5 bits!");
 static_assert((MIN_AXLE_TIME_MAX / 100) < (1 << 8), "MIN_AXLE_TIME_MAX exceeds allocated 8 bits!");
-static_assert(MILEPOST_MAX < (1 << 14), "MILEPOST_MAX exceeds allocated 14 bits!");
+static_assert(MILEPOST_MAX < (1 << 17), "MILEPOST_MAX exceeds allocated 17 bits!");
 
-// Total minimum bit footprint: 243 bits
-static_assert(243 <= 300, "Configuration code exceeds 60-character (300-bit) LCD limit!");
+// Total minimum bit footprint: 250 bits
+static_assert(250 <= 300, "Configuration code exceeds 60-character (300-bit) LCD limit!");
 
 namespace config_codec {
 
@@ -118,7 +118,7 @@ inline std::string getConfigurationString(const DetectorConfiguration* cfg) {
     bw.write(cfg->lcdBrightness, 8);
     bw.write(cfg->milepostEnable, 1);
     bw.write(cfg->milepostDisplay, 1);
-    bw.write(cfg->milepost, 14);
+    bw.write(cfg->milepost, 17);
     bw.write(cfg->trackNameEnable, 1);
     bw.write(cfg->trackNameId[0], 3);
     bw.write(cfg->trackNameId[1], 3);
@@ -136,7 +136,7 @@ inline std::string getConfigurationString(const DetectorConfiguration* cfg) {
     bw.write(cfg->speedUnitsMph, 1);
     bw.write(cfg->speedTypeEnter, 1);
     bw.write(cfg->minSpeed, 6);
-    bw.write(cfg->speedScale, 10);
+    bw.write(cfg->speedScale, 14);
     bw.write(cfg->tooSlowInExitMsg, 1);
     bw.write(cfg->lengthEnable, 1);
     bw.write(cfg->detectorTimeout, 5);

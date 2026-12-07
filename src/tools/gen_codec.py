@@ -261,7 +261,7 @@ def generate_cpp_header(schema_version, limits, fields, expanded_fields, output_
     lines.append("static_assert(ENTRANCE_AXLES_MAX < (1 << 4), \"ENTRANCE_AXLES_MAX exceeds allocated 4 bits!\");")
     lines.append("static_assert(MIN_AXLES_MAX < (1 << 7), \"MIN_AXLES_MAX exceeds allocated 7 bits!\");")
     lines.append("static_assert(MIN_SPEED_MAX < (1 << 6), \"MIN_SPEED_MAX exceeds allocated 6 bits!\");")
-    lines.append("static_assert(SPEED_SCALE_MAX < (1 << 10), \"SPEED_SCALE_MAX exceeds allocated 10 bits!\");")
+    lines.append("static_assert(SPEED_SCALE_MAX < (1 << 14), \"SPEED_SCALE_MAX exceeds allocated 14 bits!\");")
     lines.append("static_assert(DETECTOR_TIMEOUT_MAX < (1 << 5), \"DETECTOR_TIMEOUT_MAX exceeds allocated 5 bits!\");")
     lines.append("static_assert(SUMMARY_DISP_TIME_MAX < (1 << 6), \"SUMMARY_DISP_TIME_MAX exceeds allocated 6 bits!\");")
     lines.append("static_assert(MSG_REPEAT_TIMEOUT_MAX < (1 << 6), \"MSG_REPEAT_TIMEOUT_MAX exceeds allocated 6 bits!\");")
@@ -269,7 +269,7 @@ def generate_cpp_header(schema_version, limits, fields, expanded_fields, output_
     lines.append("static_assert(MAX_DEFECTS_MAX < (1 << 4), \"MAX_DEFECTS_MAX exceeds allocated 4 bits!\");")
     lines.append("static_assert((PTT_DELAY_MAX / 100) < (1 << 5), \"PTT_DELAY_MAX exceeds allocated 5 bits!\");")
     lines.append("static_assert((MIN_AXLE_TIME_MAX / 100) < (1 << 8), \"MIN_AXLE_TIME_MAX exceeds allocated 8 bits!\");")
-    lines.append("static_assert(MILEPOST_MAX < (1 << 14), \"MILEPOST_MAX exceeds allocated 14 bits!\");")
+    lines.append("static_assert(MILEPOST_MAX < (1 << 17), \"MILEPOST_MAX exceeds allocated 17 bits!\");")
     lines.append("")
 
     # Calculate total minimum bits for LCD check
