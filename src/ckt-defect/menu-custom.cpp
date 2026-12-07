@@ -689,8 +689,7 @@ MenuEvent MenuVocabTest::update()
 					}
 					break;
 
-				case 3: // Button 3: PLAY current sound
-					handleButtonPress(3);
+				case 3: // Button 3: PLAY current sound (no auto-repeat)
 					if (vocabGetSize() > 0)
 					{
 						WavSound wavSound;
@@ -748,8 +747,7 @@ MenuEvent MenuReset::update()
 		{
 			switch (ev.keyNum)
 			{
-				case 1: // Leftmost Button
-					handleButtonPress(1);
+				case 1: // Leftmost Button (require 5 distinct presses, no auto-repeat)
 					pressCount++;
 					if (pressCount >= 5)
 					{
