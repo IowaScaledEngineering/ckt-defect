@@ -120,6 +120,7 @@ void AxleStateMachine::update()
 				if (0 == data->axleCount)
 				{
 					data->speed = 0;
+					data->speedMeasured = false;
 					data->speedFloatEnter = 0;
 					data->speedFloatExit = 0;
 					data->length = 0;
@@ -330,7 +331,7 @@ void DetectorStateMachine::update()
 			break;
 
 		case DetectorState::ENTRANCE_SPEED:
-			if(data->speed > 0)
+			if(data->speedMeasured)
 			{
 				// We have a valid speed
 				if(data->speed >= cfg->minSpeed)

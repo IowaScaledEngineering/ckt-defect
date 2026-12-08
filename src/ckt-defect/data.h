@@ -30,6 +30,7 @@ struct DataBundle {
 	uint16_t axleCount = 0;
 	uint16_t totalAxles = 0;
 	uint16_t speed = 0;
+	bool speedMeasured = false;
 	float speedFloatEnter = 0;
 	float speedFloatExit = 0;
 	uint32_t length = 0;

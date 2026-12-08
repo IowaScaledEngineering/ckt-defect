@@ -27,7 +27,7 @@ LICENSE:
 #include <string>
 #include <sstream>
 #include <iomanip>
-#include <math.h>
+#include <cmath>
 #include "driver/i2s_std.h"
 #include "driver/gpio.h"
 #include "esp_task_wdt.h"
@@ -318,22 +318,41 @@ static void initVocab(DisplayLcd* lcd, DetectorConfiguration& cfg, const Message
 	}
 }
 
+static float computeClampedSpeed(const DetectorConfiguration& cfg, unsigned long deltaMicros)
+{
+	if (deltaMicros == 0)
+	{
+		return 0.0f;
+	}
+	double rawSpeed = (cfg.speedScale / 10.0) * SPEED_COEF / static_cast<double>(deltaMicros);
+	if (!std::isfinite(rawSpeed) || rawSpeed < 0.0)
+	{
+		return 0.0f;
+	}
+	if (rawSpeed > static_cast<double>(SPEED_MAX))
+	{
+		return static_cast<float>(SPEED_MAX);
+	}
+	return static_cast<float>(rawSpeed);
+}
+
 static void processAxleTimeout(uint32_t trackIdx, const DetectorConfiguration& cfg, DataBundle& trackData)
 {
 	// Calculate exit speed
 	unsigned long exitDelta = axleGetExitDeltaMicros(trackIdx);
 	if (exitDelta > 0)
 	{
-		trackData.speedFloatExit = (cfg.speedScale / 10.0) * SPEED_COEF / exitDelta;
+		trackData.speedFloatExit = computeClampedSpeed(cfg, exitDelta);
 		if (!cfg.speedTypeEnter)
 		{
 			// Overwrite speed with exit speed
-			trackData.speed = trackData.speedFloatExit + 0.5;
+			trackData.speed = static_cast<uint16_t>(trackData.speedFloatExit + 0.5f);
+			trackData.speedMeasured = true;
 		}
 	}
 	else
 	{
-		trackData.speedFloatExit = 0;
+		trackData.speedFloatExit = 0.0f;
 	}
 
 	// Calculate train length using average of entrance and exit speed
@@ -412,11 +431,13 @@ static void processTrackStateMachines(
 				data[i].direction = axleGetDirection(i);
 			}
 
-			if ((axleGetEntranceDeltaMicros(i) > 0) && (0 == data[i].speed))
+			unsigned long entranceDelta = axleGetEntranceDeltaMicros(i);
+			if ((entranceDelta > 0) && !data[i].speedMeasured)
 			{
 				// Calculate entrance speed
-				data[i].speedFloatEnter = (cfg.speedScale / 10.0) * SPEED_COEF / (axleGetEntranceDeltaMicros(i));
-				data[i].speed = data[i].speedFloatEnter + 0.5;
+				data[i].speedFloatEnter = computeClampedSpeed(cfg, entranceDelta);
+				data[i].speed = static_cast<uint16_t>(data[i].speedFloatEnter + 0.5f);
+				data[i].speedMeasured = true;
 			}
 
 			if (AxleState::TIMEOUT == axleStateMachines[i].getCurrentState())

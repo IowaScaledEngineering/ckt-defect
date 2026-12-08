@@ -31,6 +31,7 @@ LICENSE:
 
 #define PROBABILITY_MAX       1'000'000
 #define MAX_DEFECTS           10
+#define SPEED_MAX             999
 
 // Speed Calculation
 //
