@@ -43,6 +43,7 @@ enum class AxleIsrState
 };
 
 volatile AxleIsrState axleIsrState[NUM_TRACKS] = { AxleIsrState::IDLE, AxleIsrState::IDLE };
+static portMUX_TYPE axleMux = portMUX_INITIALIZER_UNLOCKED;
 
 /*
    ISR Notes:
@@ -62,6 +63,7 @@ volatile AxleIsrState axleIsrState[NUM_TRACKS] = { AxleIsrState::IDLE, AxleIsrSt
 void IRAM_ATTR axle_A1_isr(void *arg)
 {
 	unsigned long time = micros();
+	portENTER_CRITICAL_ISR(&axleMux);
 	switch(axleIsrState[0])
 	{
 		case AxleIsrState::IDLE:
@@ -92,11 +94,13 @@ void IRAM_ATTR axle_A1_isr(void *arg)
 		default:
 			axleIsrState[0] = AxleIsrState::IDLE;
 	}
+	portEXIT_CRITICAL_ISR(&axleMux);
 }
 
 void IRAM_ATTR axle_A2_isr(void *arg)
 {
 	unsigned long time = micros();
+	portENTER_CRITICAL_ISR(&axleMux);
 	switch(axleIsrState[0])
 	{
 		case AxleIsrState::IDLE:
@@ -127,11 +131,13 @@ void IRAM_ATTR axle_A2_isr(void *arg)
 		default:
 			axleIsrState[0] = AxleIsrState::IDLE;
 	}
+	portEXIT_CRITICAL_ISR(&axleMux);
 }
 
 void IRAM_ATTR axle_B1_isr(void *arg)
 {
 	unsigned long time = micros();
+	portENTER_CRITICAL_ISR(&axleMux);
 	switch(axleIsrState[1])
 	{
 		case AxleIsrState::IDLE:
@@ -162,11 +168,13 @@ void IRAM_ATTR axle_B1_isr(void *arg)
 		default:
 			axleIsrState[1] = AxleIsrState::IDLE;
 	}
+	portEXIT_CRITICAL_ISR(&axleMux);
 }
 
 void IRAM_ATTR axle_B2_isr(void *arg)
 {
 	unsigned long time = micros();
+	portENTER_CRITICAL_ISR(&axleMux);
 	switch(axleIsrState[1])
 	{
 		case AxleIsrState::IDLE:
@@ -197,6 +205,7 @@ void IRAM_ATTR axle_B2_isr(void *arg)
 		default:
 			axleIsrState[1] = AxleIsrState::IDLE;
 	}
+	portEXIT_CRITICAL_ISR(&axleMux);
 }
 
 void axleInit()
@@ -252,6 +261,10 @@ uint8_t axleGetDirection(uint32_t track)
 
 void axleReset(uint32_t track)
 {
+	if (track >= NUM_TRACKS)
+		return;
+
+	portENTER_CRITICAL(&axleMux);
 	axleCount[track] = 0;
 	firstAxleTime[track] = 0;
 	currentAxleTime[track] = 0;
@@ -259,6 +272,7 @@ void axleReset(uint32_t track)
 	exitDeltaMicros[track] = 0;
 	direction[track] = 0;
 	axleIsrState[track] = AxleIsrState::IDLE;
+	portEXIT_CRITICAL(&axleMux);
 }
 
 void axleTerminate(void)
