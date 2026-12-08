@@ -215,10 +215,31 @@ void transformMessage(const std::string& inputMessage, std::string& outputMessag
 			{
 				int32_t n = 1, m = 1;
 				if (colonPos != std::string::npos) parseModifier(fullToken, colonPos, n, m, true);
+				m = std::clamp<int32_t>(m, 0, 5);
+
+				// cfg.milepost is stored in decimiles (tenths, 10^1); scale to 10^m before formatting
+				uint64_t scaledMilepost = cfg.milepost;
+				if (m == 0)
+				{
+					scaledMilepost = (scaledMilepost + 5) / 10;
+				}
+				else
+				{
+					int32_t actualM = 1;
+					while (actualM < m && scaledMilepost <= static_cast<uint64_t>(INT32_MAX) / 10)
+					{
+						scaledMilepost *= 10;
+						actualM++;
+					}
+					m = actualM;
+				}
+				int32_t milepostVal = (scaledMilepost > static_cast<uint64_t>(INT32_MAX))
+					? INT32_MAX
+					: static_cast<int32_t>(scaledMilepost);
 				
 				if (n < 0) 
 				{
-					std::string numStr = intToString(cfg.milepost, 0, m);
+					std::string numStr = intToString(milepostVal, 0, m);
 					std::string formatted;
 					if (breakDigits)
 					{
@@ -246,7 +267,7 @@ void transformMessage(const std::string& inputMessage, std::string& outputMessag
 				} 
 				else 
 				{
-					insertNumber(outputMessage, cfg.milepost, n, m, breakDigits);
+					insertNumber(outputMessage, milepostVal, n, m, breakDigits);
 				}
 				i = tokenEnd;
 				continue;

@@ -38,6 +38,13 @@ const std::vector<TestCase> testCases = {
 	{ "#milepost:-4.1", "346.9 ", false, 0, 0 },
 	{ "#milepost:6.1", "   346.9", false, 0, 0 },
 	{ "#milepost:-6.1", "346.9   ", false, 0, 0 },
+	{ "#milepost:4.0", " 347", false, 0, 0 },
+	{ "#milepost:-4.0", "347 ", false, 0, 0 },
+	{ "#milepost:4.0", "3 4 7", true, 0, 0 },
+	{ "#milepost:4.2", " 346.90", false, 0, 0 },
+	{ "#milepost:-4.2", "346.90 ", false, 0, 0 },
+	{ "#milepost:4.2", "3 4 6 . 9 0", true, 0, 0 },
+	{ "#milepost:4", " 346.9", false, 0, 0 },
 	{ "#axle", "4", false, 0, 0 },
 	{ "#axle:3", "  4", false, 0, 0 },
 	{ "#axles:-3", "1 2 4", true, 0, 0 },
@@ -547,6 +554,28 @@ int main() {
 		             "setDefaultMessages() clamps out-of-range ordinalTypeId safely",
 		             ordBundle.defects.empty() ? "<empty>" : ordBundle.defects[0].detailMsg,
 		             " hot journal ");
+
+		// Verify #milepost rounding and scaling edge cases (346.4, 346.5, 0.0, 9999.9)
+		DetectorConfiguration mpCfg{};
+		std::string mpOut;
+		mpCfg.milepost = 3464;
+		transformMessage("#milepost:4.0", mpOut, mpCfg, rd, 0, false, &mb);
+		assertLength(mpOut == " 346", "#milepost:4.0 rounds 346.4 down to ' 346'", mpOut, " 346");
+
+		mpCfg.milepost = 3465;
+		transformMessage("#milepost:4.0", mpOut, mpCfg, rd, 0, false, &mb);
+		assertLength(mpOut == " 347", "#milepost:4.0 rounds 346.5 half-up to ' 347'", mpOut, " 347");
+
+		mpCfg.milepost = 0;
+		transformMessage("#milepost:3.2", mpOut, mpCfg, rd, 0, false, &mb);
+		assertLength(mpOut == "  0.00", "#milepost:3.2 formats 0.0 as '  0.00'", mpOut, "  0.00");
+
+		mpCfg.milepost = 99999;
+		transformMessage("#milepost:4.0", mpOut, mpCfg, rd, 0, false, &mb);
+		assertLength(mpOut == "10000", "#milepost:4.0 rounds 9999.9 to '10000'", mpOut, "10000");
+
+		transformMessage("#milepost:4.2", mpOut, mpCfg, rd, 0, false, &mb);
+		assertLength(mpOut == "9999.90", "#milepost:4.2 scales 9999.9 to '9999.90'", mpOut, "9999.90");
 	}
 
 	std::cout << "\nTrain Length Test Summary: "
