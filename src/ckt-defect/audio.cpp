@@ -24,6 +24,7 @@ LICENSE:
 #include <stdlib.h>
 #include "driver/i2s_std.h"
 #include "driver/gpio.h"
+#include "esp_task_wdt.h"
 
 #include "common.h"
 #include "io.h"
@@ -35,9 +36,9 @@ LICENSE:
 // Number of I2S DMA buffers
 #define I2S_NBUFFERS    6
 
-static i2s_chan_handle_t i2s_tx_handle;
+static i2s_chan_handle_t i2s_tx_handle = NULL;
 
-static QueueHandle_t wavSoundQueue;
+static QueueHandle_t wavSoundQueue = NULL;
 
 typedef enum
 {
@@ -275,6 +276,8 @@ bool audioIsMuted(void)
 
 bool audioQueueEmpty(void)
 {
+	if(NULL == wavSoundQueue)
+		return true;
 	if(0 == uxQueueMessagesWaiting(wavSoundQueue))
 		return true;
 	else
@@ -284,12 +287,16 @@ bool audioQueueEmpty(void)
 
 bool audioQueuePush(WavSound* wavSound, TickType_t ticksToWait)
 {
+	if(NULL == wavSoundQueue || nullptr == wavSound)
+		return false;
 	return (xQueueSend(wavSoundQueue, wavSound, ticksToWait) == pdTRUE);
 }
 
 
 BaseType_t audioQueuePop(WavSound* wavSound)
 {
+	if(NULL == wavSoundQueue || nullptr == wavSound)
+		return pdFALSE;
 	return xQueueReceive(wavSoundQueue, wavSound, portMAX_DELAY);
 }
 
@@ -512,6 +519,12 @@ clrTestPoint(TP0);
 				wavSound.wav->close();
 				wavSound.wav = nullptr;
 			}
+			if(NULL != pttDisable)
+			{
+				pttDisable();
+			}
+			gpio_set_level(I2S_SD, 0);
+			playerState = PLAYER_IDLE;
 			killPlayer = false;
 			break;  // Escape the while loop
 		}
@@ -576,6 +589,7 @@ void audioInit(void)
 
 	gpio_set_level(I2S_SD, 1);	// Enable amplifier
 
+	killPlayer = false;
 	xTaskCreate(audioPump, "audioPump", 8192, NULL, AUDIO_TASK_PRIORITY, &audioPumpHandle);
 }
 
@@ -583,20 +597,37 @@ void audioInit(void)
 void audioTerminate(void)
 {
 	gpio_set_level(I2S_SD, 0);	// Disable amplifier
-	killPlayer = true;
-	while(killPlayer)
+	if(NULL != audioPumpHandle)
 	{
-		delay(10);  // Wait for the task to terminate
-	}
-	WavSound queuedSound;
-	while(xQueueReceive(wavSoundQueue, &queuedSound, 0) == pdTRUE)
-	{
-		if(nullptr != queuedSound.wav)
+		killPlayer = true;
+		while(killPlayer)
 		{
-			queuedSound.wav->close();
+			esp_task_wdt_reset();
+			vTaskDelay(pdMS_TO_TICKS(10));  // Wait for the task to terminate
 		}
+		audioPumpHandle = NULL;
 	}
-	vQueueDelete(wavSoundQueue);  // Delete the queue
-	i2s_channel_disable(i2s_tx_handle);
-	i2s_del_channel(i2s_tx_handle);
+	if(NULL != pttDisable)
+	{
+		pttDisable();
+	}
+	if(NULL != wavSoundQueue)
+	{
+		WavSound queuedSound;
+		while(xQueueReceive(wavSoundQueue, &queuedSound, 0) == pdTRUE)
+		{
+			if(nullptr != queuedSound.wav)
+			{
+				queuedSound.wav->close();
+			}
+		}
+		vQueueDelete(wavSoundQueue);  // Delete the queue
+		wavSoundQueue = NULL;
+	}
+	if(NULL != i2s_tx_handle)
+	{
+		i2s_channel_disable(i2s_tx_handle);
+		i2s_del_channel(i2s_tx_handle);
+		i2s_tx_handle = NULL;
+	}
 }

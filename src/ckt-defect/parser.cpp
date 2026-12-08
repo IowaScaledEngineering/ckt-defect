@@ -23,6 +23,7 @@ LICENSE:
 #include <algorithm>
 #include <cstdlib>
 #include <string_view>
+#include "esp_task_wdt.h"
 
 #include "common.h"
 #include "io.h"
@@ -32,7 +33,7 @@ LICENSE:
 #include "sfx.h"
 #include "parser.h"
 
-QueueHandle_t parserQueue;
+QueueHandle_t parserQueue = NULL;
 
 typedef enum
 {
@@ -52,6 +53,8 @@ std::string displayMessage;
 
 bool parserQueueEmpty(void)
 {
+	if(NULL == parserQueue)
+		return true;
 	if(0 == uxQueueMessagesWaiting(parserQueue))
 		return true;
 	else
@@ -67,6 +70,8 @@ bool parserQueuePush(ParserObject* obj, TickType_t ticksToWait)
 
 BaseType_t parserQueuePop(ParserObject** obj)
 {
+	if(parserQueue == NULL || obj == nullptr)
+		return pdFALSE;
 	return xQueueReceive(parserQueue, obj, portMAX_DELAY);
 }
 
@@ -316,6 +321,7 @@ clrTestPoint(TP1);
 
 void parserInit(void)
 {
+	killParser = false;
 	displayMutex = xSemaphoreCreateMutex();
 	parserQueue = xQueueCreate(10, sizeof(ParserObject*));
 	xTaskCreate(parseTask, "parseTask", 8192, NULL, PARSER_TASK_PRIORITY, &parseTaskHandle);
@@ -323,17 +329,32 @@ void parserInit(void)
 
 void parserTerminate(void)
 {
-	killParser = true;
-	while(killParser)
+	if(NULL != parseTaskHandle)
 	{
-		delay(10);
+		killParser = true;
+		while(killParser)
+		{
+			esp_task_wdt_reset();
+			vTaskDelay(pdMS_TO_TICKS(10));
+		}
+		parseTaskHandle = NULL;
 	}
-	ParserObject* obj = nullptr;
-	while(xQueueReceive(parserQueue, &obj, 0) == pdTRUE)
+	if(NULL != parserQueue)
 	{
-		delete obj;
+		ParserObject* obj = nullptr;
+		while(xQueueReceive(parserQueue, &obj, 0) == pdTRUE)
+		{
+			delete obj;
+		}
+		vQueueDelete(parserQueue);  // Delete the queue
+		parserQueue = NULL;
 	}
-	vQueueDelete(parserQueue);  // Delete the queue
+	displayMessage.clear();
+	if(NULL != displayMutex)
+	{
+		vSemaphoreDelete(displayMutex);
+		displayMutex = NULL;
+	}
 }
 
 std::string getDisplayMessage(void)
