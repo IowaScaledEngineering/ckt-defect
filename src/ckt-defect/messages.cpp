@@ -20,6 +20,8 @@ LICENSE:
 *************************************************************************/
 
 #include <Arduino.h>
+#include <cerrno>
+#include <climits>
 #include <cmath>
 #include <cstdlib>
 #include <sstream>
@@ -98,6 +100,31 @@ void insertNumber(std::string& str, int32_t num, uint32_t integerDigits, uint32_
 	}
 }
 
+static constexpr int32_t FORMAT_WIDTH_MAX = 64;
+static constexpr int32_t FORMAT_FRAC_MAX  = 6;
+
+static int32_t parseClampedInt(const std::string& str, int32_t minVal, int32_t maxVal, int32_t defaultVal)
+{
+	if (str.empty())
+	{
+		return defaultVal;
+	}
+	errno = 0;
+	char* endPtr = nullptr;
+	long val = std::strtol(str.c_str(), &endPtr, 10);
+	if (endPtr == str.c_str())
+	{
+		return defaultVal;
+	}
+	if (errno == ERANGE)
+	{
+		return (val == LONG_MIN) ? minVal : maxVal;
+	}
+	if (val < minVal) return minVal;
+	if (val > maxVal) return maxVal;
+	return static_cast<int32_t>(val);
+}
+
 static void parseModifier(const std::string& token, size_t colonPos, int32_t& outN, int32_t& outM, bool hasFraction) 
 {
 	std::string mod = token.substr(colonPos + 1);
@@ -106,23 +133,24 @@ static void parseModifier(const std::string& token, size_t colonPos, int32_t& ou
 		size_t dotPos = mod.find('.');
 		if (dotPos != std::string::npos) 
 		{
-			outN = std::atoi(mod.substr(0, dotPos).c_str());
-			outM = std::atoi(mod.substr(dotPos + 1).c_str());
+			outN = parseClampedInt(mod.substr(0, dotPos), -FORMAT_WIDTH_MAX, FORMAT_WIDTH_MAX, outN);
+			outM = parseClampedInt(mod.substr(dotPos + 1), 0, FORMAT_FRAC_MAX, outM);
 		} 
 		else 
 		{
-			outN = std::atoi(mod.c_str());
+			outN = parseClampedInt(mod, -FORMAT_WIDTH_MAX, FORMAT_WIDTH_MAX, outN);
 		}
 	} 
 	else 
 	{
-		outN = std::atoi(mod.c_str());
+		outN = parseClampedInt(mod, -FORMAT_WIDTH_MAX, FORMAT_WIDTH_MAX, outN);
 	}
 }
 
 static void formatStringField(std::string& dest, const std::string& src, int32_t width) 
 {
-	size_t absWidth = std::abs(width);
+	int32_t clampedWidth = std::clamp<int32_t>(width, -FORMAT_WIDTH_MAX, FORMAT_WIDTH_MAX);
+	size_t absWidth = static_cast<size_t>(clampedWidth < 0 ? -clampedWidth : clampedWidth);
 	std::string clipped = src.substr(0, absWidth);
 	
 	if (clipped.length() >= absWidth) 
@@ -132,7 +160,7 @@ static void formatStringField(std::string& dest, const std::string& src, int32_t
 	}
 
 	size_t padding = absWidth - clipped.length();
-	if (width >= 0) 
+	if (clampedWidth >= 0) 
 	{
 		dest.append(padding, ' ');
 		dest += clipped;
@@ -190,24 +218,50 @@ void transformMessage(const std::string& inputMessage, std::string& outputMessag
 			std::string fullToken = baseToken;
 
 			// Check for optional modifiers (e.g., :3, :-4.1)
-			size_t colonPos = std::string::npos;
-			if (tokenEnd < inputMessage.length() && inputMessage[tokenEnd] == ':')
-			{
-				colonPos = tokenEnd - tokenStart;
-				tokenEnd++; // Step past ':'
+			// Only consume ':' when followed by an optional '-' and at least one digit;
+			// only consume '.' for #milepost when followed by at least one digit.
+			bool supportsModifier = (
+				"#milepost" == baseToken ||
+				"#track" == baseToken ||
+				"#direction" == baseToken ||
+				"#rail" == baseToken ||
+				"#axle" == baseToken ||
+				"#axles" == baseToken ||
+				"#speed" == baseToken ||
+				"#length" == baseToken ||
+				"#temp" == baseToken
+			);
+			bool supportsFraction = ("#milepost" == baseToken);
 
-				// Allow an optional negative sign for padding direction
-				if (tokenEnd < inputMessage.length() && inputMessage[tokenEnd] == '-')
+			size_t colonPos = std::string::npos;
+			if (supportsModifier && tokenEnd < inputMessage.length() && inputMessage[tokenEnd] == ':')
+			{
+				size_t scan = tokenEnd + 1;
+				if (scan < inputMessage.length() && inputMessage[scan] == '-')
 				{
-					tokenEnd++;
+					scan++;
 				}
-				// Gather remaining format digits/dots
-				while (tokenEnd < inputMessage.length() && 
-				       (std::isdigit(static_cast<unsigned char>(inputMessage[tokenEnd])) || inputMessage[tokenEnd] == '.'))
+				size_t widthDigitsStart = scan;
+				while (scan < inputMessage.length() && std::isdigit(static_cast<unsigned char>(inputMessage[scan])))
 				{
-					tokenEnd++;
+					scan++;
 				}
-				fullToken = inputMessage.substr(tokenStart, tokenEnd - tokenStart);
+				if (scan > widthDigitsStart)
+				{
+					if (supportsFraction && scan + 1 < inputMessage.length() &&
+					    inputMessage[scan] == '.' &&
+					    std::isdigit(static_cast<unsigned char>(inputMessage[scan + 1])))
+					{
+						scan++; // Step past '.'
+						while (scan < inputMessage.length() && std::isdigit(static_cast<unsigned char>(inputMessage[scan])))
+						{
+							scan++;
+						}
+					}
+					colonPos = tokenEnd - tokenStart;
+					tokenEnd = scan;
+					fullToken = inputMessage.substr(tokenStart, tokenEnd - tokenStart);
+				}
 			}
 
 			// Process matching base tokens
@@ -215,7 +269,7 @@ void transformMessage(const std::string& inputMessage, std::string& outputMessag
 			{
 				int32_t n = 1, m = 1;
 				if (colonPos != std::string::npos) parseModifier(fullToken, colonPos, n, m, true);
-				m = std::clamp<int32_t>(m, 0, 5);
+				m = std::clamp<int32_t>(m, 0, FORMAT_FRAC_MAX);
 
 				// cfg.milepost is stored in decimiles (tenths, 10^1); scale to 10^m before formatting
 				uint64_t scaledMilepost = cfg.milepost;
@@ -255,7 +309,7 @@ void transformMessage(const std::string& inputMessage, std::string& outputMessag
 
 					if (!breakDigits)
 					{
-						size_t absN = std::abs(n);
+						size_t absN = static_cast<size_t>(-n);
 						size_t rawIntLength = numStr.find('.');
 						if (rawIntLength == std::string::npos) rawIntLength = numStr.length();
 
@@ -387,7 +441,7 @@ void transformMessage(const std::string& inputMessage, std::string& outputMessag
 					outputMessage += formatted;
 					if (!breakDigits)
 					{
-						size_t absN = std::abs(n);
+						size_t absN = static_cast<size_t>(-n);
 						if (formatted.length() < absN) 
 						{
 							outputMessage.append(absN - formatted.length(), ' ');

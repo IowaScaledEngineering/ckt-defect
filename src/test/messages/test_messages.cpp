@@ -68,7 +68,17 @@ const std::vector<TestCase> testCases = {
 	{ "milepost #milepost speed #speed:3 mph", "milepost 346.9 speed  45 mph", false, 0, 0 },
 	{ "Axles:#axles", "Axles:124", false, 0},
 	{ "Axles:#axles\\Speed:#speed", "Axles:124\nSpeed:45", false, 0, 0 },
-	{ "Axles:\\\\#axles", "Axles:\\124", false, 0, 0 }
+	{ "Axles:\\\\#axles", "Axles:\\124", false, 0, 0 },
+	{ "#track: NO DEFECTS", "Main 1: NO DEFECTS", false, 0, 0 },
+	{ "#track:- NO DEFECTS", "Main 1:- NO DEFECTS", false, 0, 0 },
+	{ "Speed #speed:3.", "Speed  45.", false, 0, 0 },
+	{ "MP #milepost:4.", "MP  346.9.", false, 0, 0 },
+	{ "MP #milepost:4.0.", "MP  347.", false, 0, 0 },
+	{ "#track:4.5", "Main.5", false, 0, 0 },
+	{ "#defectlist: ok", "HOT_BOX DRAG_EQ: ok", false, 0, 0 },
+	{ "#track:99999999999999", std::string(58, ' ') + "Main 1", false, 0, 0 },
+	{ "#track:-2147483648", "Main 1" + std::string(58, ' '), false, 0, 0 },
+	{ "#axle:99999999999999", std::string(63, ' ') + "4", false, 0, 0 }
 };
 
 int main() {
