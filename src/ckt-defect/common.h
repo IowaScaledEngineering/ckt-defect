@@ -69,5 +69,6 @@ void toLowercase(std::string& str);
 std::string centerString(const std::string& text, int width = 20);
 std::string intToString(int32_t intVal, uint32_t integerDigits, uint32_t fractionalDigits);
 std::string getOrdinalWord(const uint8_t& num);
+uint32_t getHardwareRandom(void);
 uint32_t rollDice(void);
 void restartWithDelay(uint32_t delay_ms, Display* disp = nullptr);

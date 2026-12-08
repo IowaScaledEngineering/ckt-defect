@@ -18,17 +18,16 @@ public:
     bool begin(TwoWire &wirePort = Wire);
 
     // Core functions
-    float readTemperatureC();
-    float readTemperatureF();
+    bool readTemperatureC(float& tempC);
     
     // Power management
-    void shutdown(bool enable);
+    bool shutdown(bool enable);
 
 private:
     uint8_t _address;
-    TwoWire *_i2cPort;
+    TwoWire *_i2cPort = nullptr;
     
-    int16_t readRegister16(uint8_t reg);
-    void writeRegister16(uint8_t reg, uint16_t value);
+    bool readRegister16(uint8_t reg, int16_t& value);
+    bool writeRegister16(uint8_t reg, uint16_t value);
 };
 

@@ -28,10 +28,12 @@ bool TemperatureManager::begin() {
 void TemperatureManager::reprime() {
 	if (!_config) return;
 
-	// Prime current temperature and an independent initial target within current bounds
-	_currentTemperatureC = generateRandomTargetCelsius();
-	_targetTemperatureC = generateRandomTargetCelsius();
-	_updateCounter = 0;
+	if (!_config->temperatureReal) {
+		// Prime current temperature and an independent initial target within current bounds
+		_currentTemperatureC = generateRandomTargetCelsius();
+		_targetTemperatureC = generateRandomTargetCelsius();
+		_updateCounter = 0;
+	}
 
 	update(); // Run an update pass immediately
 }
@@ -42,7 +44,10 @@ void TemperatureManager::update() {
 	if (_config->temperatureReal) {
 		// Mode: Real Chip Reading
 		if (!_isInitialized) return;
-		_currentTemperatureC = _sensor.readTemperatureC();
+		float readingC = 0.0f;
+		if (_sensor.readTemperatureC(readingC)) {
+			_currentTemperatureC = readingC;
+		}
 	} else {
 		// Mode: Filtered Simulation Reading
 		_updateCounter++;
@@ -75,8 +80,8 @@ float TemperatureManager::generateRandomTargetCelsius() {
 	float minT = _config->minTemperatureC;
 	float maxT = _config->maxTemperatureC;
 	
-	// Generate a smooth random number cleanly between the Celsius boundaries
-	float randFraction = static_cast<float>(random(0, 10000)) / 10000.0f;
+	// Generate a smooth random number cleanly between the Celsius boundaries using hardware RNG
+	float randFraction = static_cast<float>(getHardwareRandom() % 10000U) / 10000.0f;
 	return minT + randFraction * (maxT - minT);
 }
 

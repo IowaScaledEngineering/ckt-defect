@@ -197,12 +197,17 @@ std::string getOrdinalWord(const uint8_t& num)
 }
 
 
-uint32_t rollDice(void)
+uint32_t getHardwareRandom(void)
 {
 	bootloader_random_enable();
 	uint32_t raw = esp_random();
 	bootloader_random_disable();
-	uint32_t dice = raw % (PROBABILITY_MAX);
+	return raw;
+}
+
+uint32_t rollDice(void)
+{
+	uint32_t dice = getHardwareRandom() % (PROBABILITY_MAX);
 	Serial.print("Dice: ");
 	Serial.println(dice);
 	return dice;
