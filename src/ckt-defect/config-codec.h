@@ -11,20 +11,32 @@
 #include "configuration.h"
 
 // ----------------------------------------------------------------------------
-// Compile-Time Bounds Checks (Enforces UI dial max values fit in bit allocations)
+// Compile-Time Bounds Checks (Derived from @bits/@offset annotations & limits)
 // ----------------------------------------------------------------------------
-static_assert(ENTRANCE_AXLES_MAX < (1 << 4), "ENTRANCE_AXLES_MAX exceeds allocated 4 bits!");
-static_assert(MIN_AXLES_MAX < (1 << 7), "MIN_AXLES_MAX exceeds allocated 7 bits!");
-static_assert(MIN_SPEED_MAX < (1 << 6), "MIN_SPEED_MAX exceeds allocated 6 bits!");
-static_assert(SPEED_SCALE_MAX < (1 << 14), "SPEED_SCALE_MAX exceeds allocated 14 bits!");
-static_assert(DETECTOR_TIMEOUT_MAX < (1 << 5), "DETECTOR_TIMEOUT_MAX exceeds allocated 5 bits!");
-static_assert(SUMMARY_DISP_TIME_MAX < (1 << 6), "SUMMARY_DISP_TIME_MAX exceeds allocated 6 bits!");
-static_assert(MSG_REPEAT_TIMEOUT_MAX < (1 << 6), "MSG_REPEAT_TIMEOUT_MAX exceeds allocated 6 bits!");
-static_assert((TEMPERATURE_MAX + 100) < (1 << 8), "TEMPERATURE_MAX (+offset 100) exceeds allocated 8 bits!");
-static_assert(MAX_DEFECTS_MAX < (1 << 4), "MAX_DEFECTS_MAX exceeds allocated 4 bits!");
-static_assert((PTT_DELAY_MAX / 100) < (1 << 5), "PTT_DELAY_MAX exceeds allocated 5 bits!");
-static_assert((MIN_AXLE_TIME_MAX / 100) < (1 << 8), "MIN_AXLE_TIME_MAX exceeds allocated 8 bits!");
-static_assert(MILEPOST_MAX < (1 << 17), "MILEPOST_MAX exceeds allocated 17 bits!");
+static_assert(ENTRANCE_AXLES_MIN >= 0, "ENTRANCE_AXLES_MIN is negative for unsigned 4-bit allocation!");
+static_assert(static_cast<uint64_t>(ENTRANCE_AXLES_MAX) < (1ULL << 4), "ENTRANCE_AXLES_MAX exceeds allocated 4 bits!");
+static_assert(MIN_AXLES_MIN >= 0, "MIN_AXLES_MIN is negative for unsigned 7-bit allocation!");
+static_assert(static_cast<uint64_t>(MIN_AXLES_MAX) < (1ULL << 7), "MIN_AXLES_MAX exceeds allocated 7 bits!");
+static_assert(MIN_SPEED_MIN >= 0, "MIN_SPEED_MIN is negative for unsigned 6-bit allocation!");
+static_assert(static_cast<uint64_t>(MIN_SPEED_MAX) < (1ULL << 6), "MIN_SPEED_MAX exceeds allocated 6 bits!");
+static_assert(SPEED_SCALE_MIN >= 0, "SPEED_SCALE_MIN is negative for unsigned 14-bit allocation!");
+static_assert(static_cast<uint64_t>(SPEED_SCALE_MAX) < (1ULL << 14), "SPEED_SCALE_MAX exceeds allocated 14 bits!");
+static_assert(DETECTOR_TIMEOUT_MIN >= 0, "DETECTOR_TIMEOUT_MIN is negative for unsigned 5-bit allocation!");
+static_assert(static_cast<uint64_t>(DETECTOR_TIMEOUT_MAX) < (1ULL << 5), "DETECTOR_TIMEOUT_MAX exceeds allocated 5 bits!");
+static_assert(SUMMARY_DISP_TIME_MIN >= 0, "SUMMARY_DISP_TIME_MIN is negative for unsigned 6-bit allocation!");
+static_assert(static_cast<uint64_t>(SUMMARY_DISP_TIME_MAX) < (1ULL << 6), "SUMMARY_DISP_TIME_MAX exceeds allocated 6 bits!");
+static_assert(MSG_REPEAT_TIMEOUT_MIN >= 0, "MSG_REPEAT_TIMEOUT_MIN is negative for unsigned 6-bit allocation!");
+static_assert(static_cast<uint64_t>(MSG_REPEAT_TIMEOUT_MAX) < (1ULL << 6), "MSG_REPEAT_TIMEOUT_MAX exceeds allocated 6 bits!");
+static_assert((TEMPERATURE_MIN + 100) >= 0, "TEMPERATURE_MIN (+offset 100) underflows unsigned 8-bit allocation!");
+static_assert(static_cast<uint64_t>(TEMPERATURE_MAX + 100) < (1ULL << 8), "TEMPERATURE_MAX (+offset 100) exceeds allocated 8 bits!");
+static_assert(MAX_DEFECTS_MIN >= 0, "MAX_DEFECTS_MIN is negative for unsigned 4-bit allocation!");
+static_assert(static_cast<uint64_t>(MAX_DEFECTS_MAX) < (1ULL << 4), "MAX_DEFECTS_MAX exceeds allocated 4 bits!");
+static_assert((PTT_DELAY_MIN / PTT_DELAY_STEP_MS) >= 0, "PTT_DELAY_MIN is negative for unsigned 5-bit allocation!");
+static_assert(static_cast<uint64_t>((PTT_DELAY_MAX / PTT_DELAY_STEP_MS)) < (1ULL << 5), "PTT_DELAY_MAX exceeds allocated 5 bits!");
+static_assert((MIN_AXLE_TIME_MIN / MIN_AXLE_TIME_STEP_US) >= 0, "MIN_AXLE_TIME_MIN is negative for unsigned 8-bit allocation!");
+static_assert(static_cast<uint64_t>((MIN_AXLE_TIME_MAX / MIN_AXLE_TIME_STEP_US)) < (1ULL << 8), "MIN_AXLE_TIME_MAX exceeds allocated 8 bits!");
+static_assert(MILEPOST_MIN >= 0, "MILEPOST_MIN is negative for unsigned 17-bit allocation!");
+static_assert(static_cast<uint64_t>(MILEPOST_MAX) < (1ULL << 17), "MILEPOST_MAX exceeds allocated 17 bits!");
 
 // Flushed bitstream footprint (with CRC-16): 256-368 bits (52-74 Base32 chars)
 // MenuConfigCode pages across 60-character (3x20) LCD screens automatically.
@@ -68,6 +80,21 @@ public:
         }
     }
 };
+
+inline uint32_t packOffsetFloat(float value, int32_t offset, int bits) {
+    const uint32_t maxVal = (bits >= 32) ? 0xFFFFFFFFu : ((1u << bits) - 1u);
+    if (!std::isfinite(value)) {
+        return 0;
+    }
+    double shifted = std::round(static_cast<double>(value)) + static_cast<double>(offset);
+    if (shifted <= 0.0) {
+        return 0;
+    }
+    if (shifted >= static_cast<double>(maxVal)) {
+        return maxVal;
+    }
+    return static_cast<uint32_t>(shifted);
+}
 
 inline uint16_t calculateCRC16(const uint8_t* data, size_t length) {
     uint16_t crc = 0xFFFF;
@@ -146,8 +173,8 @@ inline std::string getConfigurationString(const DetectorConfiguration* cfg) {
     bw.write(cfg->temperatureDisplay, 1);
     bw.write(cfg->temperatureReal, 1);
     bw.write(cfg->temperatureUnitsF, 1);
-    bw.write((uint32_t)((int)std::round(cfg->minTemperatureC) + 100), 8);
-    bw.write((uint32_t)((int)std::round(cfg->maxTemperatureC) + 100), 8);
+    bw.write(config_codec::packOffsetFloat(cfg->minTemperatureC, 100, 8), 8);
+    bw.write(config_codec::packOffsetFloat(cfg->maxTemperatureC, 100, 8), 8);
     bw.write(cfg->defectHotJournalEnable, 1);
     bw.writeVarint(cfg->defectHotJournalAxleRate);
     bw.write(cfg->defectHotWheelEnable, 1);

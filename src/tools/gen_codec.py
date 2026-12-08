@@ -261,22 +261,51 @@ def generate_cpp_header(schema_version, limits, fields, expanded_fields, output_
     lines.append('#include "configuration.h"')
     lines.append("")
 
-    # Static assertion bounds checks
+    # Static assertion bounds checks derived dynamically from parsed @bits/@offset annotations and limit macros
     lines.append("// ----------------------------------------------------------------------------")
-    lines.append("// Compile-Time Bounds Checks (Enforces UI dial max values fit in bit allocations)")
+    lines.append("// Compile-Time Bounds Checks (Derived from @bits/@offset annotations & limits)")
     lines.append("// ----------------------------------------------------------------------------")
-    lines.append("static_assert(ENTRANCE_AXLES_MAX < (1 << 4), \"ENTRANCE_AXLES_MAX exceeds allocated 4 bits!\");")
-    lines.append("static_assert(MIN_AXLES_MAX < (1 << 7), \"MIN_AXLES_MAX exceeds allocated 7 bits!\");")
-    lines.append("static_assert(MIN_SPEED_MAX < (1 << 6), \"MIN_SPEED_MAX exceeds allocated 6 bits!\");")
-    lines.append("static_assert(SPEED_SCALE_MAX < (1 << 14), \"SPEED_SCALE_MAX exceeds allocated 14 bits!\");")
-    lines.append("static_assert(DETECTOR_TIMEOUT_MAX < (1 << 5), \"DETECTOR_TIMEOUT_MAX exceeds allocated 5 bits!\");")
-    lines.append("static_assert(SUMMARY_DISP_TIME_MAX < (1 << 6), \"SUMMARY_DISP_TIME_MAX exceeds allocated 6 bits!\");")
-    lines.append("static_assert(MSG_REPEAT_TIMEOUT_MAX < (1 << 6), \"MSG_REPEAT_TIMEOUT_MAX exceeds allocated 6 bits!\");")
-    lines.append("static_assert((TEMPERATURE_MAX + 100) < (1 << 8), \"TEMPERATURE_MAX (+offset 100) exceeds allocated 8 bits!\");")
-    lines.append("static_assert(MAX_DEFECTS_MAX < (1 << 4), \"MAX_DEFECTS_MAX exceeds allocated 4 bits!\");")
-    lines.append("static_assert((PTT_DELAY_MAX / 100) < (1 << 5), \"PTT_DELAY_MAX exceeds allocated 5 bits!\");")
-    lines.append("static_assert((MIN_AXLE_TIME_MAX / 100) < (1 << 8), \"MIN_AXLE_TIME_MAX exceeds allocated 8 bits!\");")
-    lines.append("static_assert(MILEPOST_MAX < (1 << 17), \"MILEPOST_MAX exceeds allocated 17 bits!\");")
+    field_by_name = {f["name"]: f for f in fields}
+    bound_checks = [
+        ("entranceAxles",      "ENTRANCE_AXLES_MIN",      "ENTRANCE_AXLES_MAX",      None),
+        ("minAxles",           "MIN_AXLES_MIN",           "MIN_AXLES_MAX",           None),
+        ("minSpeed",           "MIN_SPEED_MIN",           "MIN_SPEED_MAX",           None),
+        ("speedScale",         "SPEED_SCALE_MIN",         "SPEED_SCALE_MAX",         None),
+        ("detectorTimeout",    "DETECTOR_TIMEOUT_MIN",    "DETECTOR_TIMEOUT_MAX",    None),
+        ("summaryDisplayTime", "SUMMARY_DISP_TIME_MIN",   "SUMMARY_DISP_TIME_MAX",   None),
+        ("msgRepeatTimeout",   "MSG_REPEAT_TIMEOUT_MIN",  "MSG_REPEAT_TIMEOUT_MAX",  None),
+        ("minTemperatureC",    "TEMPERATURE_MIN",         "TEMPERATURE_MAX",         None),
+        ("maxTemperatureC",    "TEMPERATURE_MIN",         "TEMPERATURE_MAX",         None),
+        ("maxDefects",         "MAX_DEFECTS_MIN",         "MAX_DEFECTS_MAX",         None),
+        ("pttDelay",           "PTT_DELAY_MIN",           "PTT_DELAY_MAX",           "PTT_DELAY_STEP_MS"),
+        ("minAxleTime",        "MIN_AXLE_TIME_MIN",       "MIN_AXLE_TIME_MAX",       "MIN_AXLE_TIME_STEP_US"),
+        ("milepost",           "MILEPOST_MIN",            "MILEPOST_MAX",            None),
+    ]
+    emitted_asserts = set()
+    for field_name, min_macro, max_macro, step_macro in bound_checks:
+        f = field_by_name.get(field_name)
+        if not f or f["encoding"] != "bits":
+            continue
+        bits = f["bits"]
+        offset = f.get("offset", 0)
+        if min_macro in limits:
+            min_expr = f"({min_macro} / {step_macro})" if step_macro and step_macro in limits else min_macro
+            if offset != 0:
+                stmt = f'static_assert(({min_expr} + {offset}) >= 0, "{min_macro} (+offset {offset}) underflows unsigned {bits}-bit allocation!");'
+            else:
+                stmt = f'static_assert({min_expr} >= 0, "{min_macro} is negative for unsigned {bits}-bit allocation!");'
+            if stmt not in emitted_asserts:
+                emitted_asserts.add(stmt)
+                lines.append(stmt)
+        if max_macro in limits:
+            max_expr = f"({max_macro} / {step_macro})" if step_macro and step_macro in limits else max_macro
+            if offset != 0:
+                stmt = f'static_assert(static_cast<uint64_t>({max_expr} + {offset}) < (1ULL << {bits}), "{max_macro} (+offset {offset}) exceeds allocated {bits} bits!");'
+            else:
+                stmt = f'static_assert(static_cast<uint64_t>({max_expr}) < (1ULL << {bits}), "{max_macro} exceeds allocated {bits} bits!");'
+            if stmt not in emitted_asserts:
+                emitted_asserts.add(stmt)
+                lines.append(stmt)
     lines.append("")
 
     # Compute exact flushed min/max bitstream footprint (including byte-alignment flush + CRC-16)
@@ -330,6 +359,21 @@ public:
         }
     }
 };
+
+inline uint32_t packOffsetFloat(float value, int32_t offset, int bits) {
+    const uint32_t maxVal = (bits >= 32) ? 0xFFFFFFFFu : ((1u << bits) - 1u);
+    if (!std::isfinite(value)) {
+        return 0;
+    }
+    double shifted = std::round(static_cast<double>(value)) + static_cast<double>(offset);
+    if (shifted <= 0.0) {
+        return 0;
+    }
+    if (shifted >= static_cast<double>(maxVal)) {
+        return maxVal;
+    }
+    return static_cast<uint32_t>(shifted);
+}
 
 inline uint16_t calculateCRC16(const uint8_t* data, size_t length) {
     uint16_t crc = 0xFFFF;
@@ -388,7 +432,7 @@ inline std::string encodeBase32(const std::vector<uint8_t>& data) {
         elif encoding in ("string", "vocab"):
             lines.append(f"    bw.write(cfg->{member}.empty() ? 0 : 1, {bits});")
         elif offset != 0:
-            lines.append(f"    bw.write((uint32_t)((int)std::round(cfg->{member}) + {offset}), {bits});")
+            lines.append(f"    bw.write(config_codec::packOffsetFloat(cfg->{member}, {offset}, {bits}), {bits});")
         else:
             lines.append(f"    bw.write(cfg->{member}, {bits});")
 
