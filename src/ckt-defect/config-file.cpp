@@ -31,6 +31,8 @@ LICENSE:
 #include "esp_task_wdt.h"
 #include "display-lcd.h"
 #include "common.h"
+#include "audio.h"
+#include "sfx.h"
 #endif
 
 namespace {
@@ -721,9 +723,35 @@ void freezeOnError(DisplayLcd* lcd, int lineNum, const std::string& errTitle, co
 		lcd->print("REBOOT");
 	}
 
+	Sound* hornSound = sfxGetSound("horn");
+	int honksRemaining = (hornSound != nullptr) ? 2 : 0;
+	bool audioStarted = false;
+	if (honksRemaining > 0)
+	{
+		audioInit();
+		audioUnmute();
+		for (int i = 0; i < 100; ++i)
+		{
+			audioProcessVolume();
+		}
+		audioStarted = true;
+	}
+
 	while (true)
 	{
 		esp_task_wdt_reset();
+		if (audioStarted)
+		{
+			audioProcessVolume();
+			if (honksRemaining > 0)
+			{
+				WavSound ws = { hornSound, honksRemaining > 1 };
+				if (audioQueuePush(&ws, 0))
+				{
+					honksRemaining--;
+				}
+			}
+		}
 		if (lcd)
 		{
 			lcd->readKeys();
@@ -732,6 +760,11 @@ void freezeOnError(DisplayLcd* lcd, int lineNum, const std::string& errTitle, co
 			{
 				if (ev.keyNum == 4) // Button 4: REBOOT
 				{
+					if (audioStarted)
+					{
+						audioStopPlaying();
+						audioTerminate();
+					}
 					restartWithDelay(500, lcd);
 				}
 			}

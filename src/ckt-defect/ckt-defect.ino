@@ -580,6 +580,11 @@ void loop()
 	audioSetVolumeUpCoef(10);
 	audioSetVolumeDownCoef(8);
 	audioSetPttDelay(100 * cfg.pttDelay);
+	audioSetPttEnableCallback(enableAuxRelay);
+	audioSetPttDisableCallback(disableAuxRelay);
+
+	// Load sound effects early so config errors can play the alert horn
+	loadSfx();
 
 	showSplashScreen(lcd);
 
@@ -608,13 +613,6 @@ void loop()
 	Menu::setFastDelay(100);
 
 	MenuManager menuManager(menus);
-
-	// Set up audio
-	audioSetPttEnableCallback(enableAuxRelay);
-	audioSetPttDisableCallback(disableAuxRelay);
-
-	// Load sound effects
-	loadSfx();
 
 	// Wait for serial to initialize
 	while(millis() < 3000)
