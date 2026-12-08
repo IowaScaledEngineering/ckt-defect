@@ -409,11 +409,17 @@ void saveConfiguration(DetectorConfiguration* cfg)
 	if(cfg->defectWideLoadAxleRate != preferences.getUInt("wlRate", ~cfg->defectWideLoadAxleRate))
 		preferences.putUInt("wlRate", cfg->defectWideLoadAxleRate);
 
-	if(cfg->defectIntegrityEnable != preferences.getBool("intgEn", !cfg->defectIntegrityEnable))
-		preferences.putBool("intgEn", cfg->defectIntegrityEnable);
+	if(!cfg->externalIntegrityEnablePresent)
+	{
+		if(cfg->defectIntegrityEnable != preferences.getBool("intgEn", !cfg->defectIntegrityEnable))
+			preferences.putBool("intgEn", cfg->defectIntegrityEnable);
+	}
 
-	if(cfg->defectIntegrityTrainRate != preferences.getUInt("intgRate", ~cfg->defectIntegrityTrainRate))
-		preferences.putUInt("intgRate", cfg->defectIntegrityTrainRate);
+	if(!cfg->externalIntegrityTrainRatePresent)
+	{
+		if(cfg->defectIntegrityTrainRate != preferences.getUInt("intgRate", ~cfg->defectIntegrityTrainRate))
+			preferences.putUInt("intgRate", cfg->defectIntegrityTrainRate);
+	}
 
 	// Messages
 	if(cfg->entranceMessageEnable != preferences.getBool("entMsgEn", !cfg->entranceMessageEnable))
@@ -429,8 +435,11 @@ void saveConfiguration(DetectorConfiguration* cfg)
 	if(cfg->ordinalTypeId != preferences.getUChar("ordTypeId", ~cfg->ordinalTypeId))
 		preferences.putUChar("ordTypeId", cfg->ordinalTypeId);
 
-	if(cfg->maxDefects != preferences.getUChar("maxDef", ~cfg->maxDefects))
-		preferences.putUChar("maxDef", cfg->maxDefects);
+	if(!cfg->externalMaxDefectsPresent)
+	{
+		if(cfg->maxDefects != preferences.getUChar("maxDef", ~cfg->maxDefects))
+			preferences.putUChar("maxDef", cfg->maxDefects);
+	}
 
 	// Operation Mode
 	if(cfg->infrastructureMode != preferences.getBool("infra", !cfg->infrastructureMode))

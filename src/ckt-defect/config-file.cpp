@@ -406,6 +406,7 @@ ConfigFileResult ConfigFileParser::processLine(const std::string& rawLine, int l
 			if (!parseConfigInt(value, 0, 999999, trainRate))
 				return ConfigFileResult(lineNumber, "Out of Range", value + " (0-999999)");
 			_msgs.integrityTrainRate = static_cast<uint32_t>(trainRate);
+			_cfg.defectIntegrityTrainRate = static_cast<uint32_t>(trainRate);
 			_cfg.externalIntegrityTrainRatePresent = true;
 			if (trainRate == 0)
 			{
