@@ -21,7 +21,8 @@ LICENSE:
 
 #include <Arduino.h>
 #include <Preferences.h>
-#include <math.h>
+#include <algorithm>
+#include <cmath>
 #include <string>
 
 #include "common.h"
@@ -107,16 +108,17 @@ void loadConfiguration(DetectorConfiguration* cfg)
 
 	preferences.begin(PREF_NAMESPACE, true);  // Open in read-only mode
 
-	cfg->volumeStep = preferences.getUChar("vol", VOL_STEP_DEFAULT);
-	cfg->noiseStep = preferences.getUChar("noise", NOISE_STEP_DEFAULT);
-	cfg->pttDelay = preferences.getUChar("pttDelay", PTT_DELAY_DEFAULT);
-	cfg->popcornStep = preferences.getUChar("popcorn", POPCORN_STEP_DEFAULT);
+	cfg->volumeStep = std::clamp<uint8_t>(preferences.getUChar("vol", VOL_STEP_DEFAULT), 0, VOL_STEP_MAX);
+	cfg->noiseStep = std::clamp<uint8_t>(preferences.getUChar("noise", NOISE_STEP_DEFAULT), 0, 10);
+	cfg->pttDelay = std::clamp<uint8_t>(preferences.getUChar("pttDelay", PTT_DELAY_DEFAULT),
+		PTT_DELAY_MIN / PTT_DELAY_STEP_MS, PTT_DELAY_MAX / PTT_DELAY_STEP_MS);
+	cfg->popcornStep = std::clamp<uint8_t>(preferences.getUChar("popcorn", POPCORN_STEP_DEFAULT), 0, 10);
 
 	cfg->lcdBrightness = preferences.getUChar("lcd", LCD_BRIGHT_DEFAULT);
 
 	cfg->milepostEnable = preferences.getBool("mpEn", MILEPOST_EN_DEFAULT);
 	cfg->milepostDisplay = preferences.getBool("mpDisp", MILEPOST_DISP_DEFAULT);
-	cfg->milepost = preferences.getUInt("mp", MILEPOST_DEFAULT);
+	cfg->milepost = std::clamp<uint32_t>(preferences.getUInt("mp", MILEPOST_DEFAULT), MILEPOST_MIN, MILEPOST_MAX);
 
 	cfg->trackNameEnable = preferences.getBool("trkNameEn", TRACK_NAME_EN_DEFAULT);
 	for(uint32_t i=0; i<NUM_TRACKS; i++)
@@ -153,32 +155,38 @@ void loadConfiguration(DetectorConfiguration* cfg)
 
 	// Axles
 	cfg->axleEnable = preferences.getBool("axleEn", AXLE_EN_DEFAULT);
-	cfg->entranceAxles = preferences.getUShort("entAxle", ENTRANCE_AXLES_DEFAULT);
-	cfg->minAxles = preferences.getUShort("minAxle", MIN_AXLES_DEFAULT);
+	cfg->entranceAxles = std::clamp<uint16_t>(preferences.getUShort("entAxle", ENTRANCE_AXLES_DEFAULT), ENTRANCE_AXLES_MIN, ENTRANCE_AXLES_MAX);
+	cfg->minAxles = std::clamp<uint16_t>(preferences.getUShort("minAxle", MIN_AXLES_DEFAULT), MIN_AXLES_MIN, MIN_AXLES_MAX);
 
 	// Speed
 	cfg->speedEnable = preferences.getBool("spdEn", SPEED_EN_DEFAULT);
 	cfg->speedUnitsMph = preferences.getBool("spdUnit", SPEED_UNITS_MPH_DEFAULT);
 	cfg->speedTypeEnter = preferences.getBool("spdTyp", SPEED_TYPE_ENTER_DEFAULT);
-	cfg->minSpeed = preferences.getUChar("minSpd", MIN_SPEED_DEFAULT);
-	cfg->speedScale = preferences.getUShort("spdScale", SPEED_SCALE_DEFAULT);
+	cfg->minSpeed = std::clamp<uint8_t>(preferences.getUChar("minSpd", MIN_SPEED_DEFAULT), MIN_SPEED_MIN, MIN_SPEED_MAX);
+	cfg->speedScale = std::clamp<uint16_t>(preferences.getUShort("spdScale", SPEED_SCALE_DEFAULT), SPEED_SCALE_MIN, SPEED_SCALE_MAX);
 	cfg->tooSlowInExitMsg = preferences.getBool("tooSlowExMsg", TOO_SLOW_IN_EXIT_MSG_DEFAULT);
 
 	// Length
 	cfg->lengthEnable = preferences.getBool("lenEn", LENGTH_EN_DEFAULT);
 
 	// Other
-	cfg->detectorTimeout = preferences.getUChar("detTo", DETECTOR_TIMEOUT_DEFAULT);
-	cfg->summaryDisplayTime = preferences.getUChar("sumDispTime", SUMMARY_DISPLAY_TIME_DEFAULT);
-	cfg->msgRepeatTimeout = preferences.getUChar("msgRepTo", MSG_REPEAT_TIMEOUT_DEFAULT);
+	cfg->detectorTimeout = std::clamp<uint8_t>(preferences.getUChar("detTo", DETECTOR_TIMEOUT_DEFAULT), DETECTOR_TIMEOUT_MIN, DETECTOR_TIMEOUT_MAX);
+	cfg->summaryDisplayTime = std::clamp<uint8_t>(preferences.getUChar("sumDispTime", SUMMARY_DISPLAY_TIME_DEFAULT), SUMMARY_DISP_TIME_MIN, SUMMARY_DISP_TIME_MAX);
+	cfg->msgRepeatTimeout = std::clamp<uint8_t>(preferences.getUChar("msgRepTo", MSG_REPEAT_TIMEOUT_DEFAULT), MSG_REPEAT_TIMEOUT_MIN, MSG_REPEAT_TIMEOUT_MAX);
 
 	// Temperature
 	cfg->temperatureEnable = preferences.getBool("tmpEn", TEMPERATURE_EN_DEFAULT);
 	cfg->temperatureDisplay = preferences.getBool("tmpDisp", TEMPERATURE_DISP_DEFAULT);
 	cfg->temperatureReal = preferences.getBool("tmpReal", TEMPERATURE_REAL_DEFAULT);
 	cfg->temperatureUnitsF = preferences.getBool("tmpUnitF", TEMPERATURE_UNITS_F_DEFAULT);
-	cfg->minTemperatureC = preferences.getFloat("tmpMin", (MIN_TEMPERATURE_F_DEFAULT - 32.0f) / 1.8f);
-	cfg->maxTemperatureC = preferences.getFloat("tmpMax", (MAX_TEMPERATURE_F_DEFAULT - 32.0f) / 1.8f);
+	const float defaultMinTempC = (MIN_TEMPERATURE_F_DEFAULT - 32.0f) / 1.8f;
+	const float defaultMaxTempC = (MAX_TEMPERATURE_F_DEFAULT - 32.0f) / 1.8f;
+	float loadedMinTempC = preferences.getFloat("tmpMin", defaultMinTempC);
+	float loadedMaxTempC = preferences.getFloat("tmpMax", defaultMaxTempC);
+	if (!std::isfinite(loadedMinTempC)) loadedMinTempC = defaultMinTempC;
+	if (!std::isfinite(loadedMaxTempC)) loadedMaxTempC = defaultMaxTempC;
+	cfg->minTemperatureC = std::clamp(loadedMinTempC, static_cast<float>(TEMPERATURE_MIN), static_cast<float>(TEMPERATURE_MAX));
+	cfg->maxTemperatureC = std::clamp(loadedMaxTempC, static_cast<float>(TEMPERATURE_MIN), static_cast<float>(TEMPERATURE_MAX));
 
 	// Defects
 	cfg->defectHotJournalEnable = preferences.getBool("hjEn", DEFECT_HJ_EN_DEFAULT);
@@ -208,8 +216,11 @@ void loadConfiguration(DetectorConfiguration* cfg)
 	cfg->talkOnDefectOnly = preferences.getBool("talkDefOnly", TALK_DEFECT_ONLY_DEFAULT);
 
 	// Exit Config
-	cfg->ordinalTypeId = preferences.getUChar("ordTypeId", ORDINAL_TYPE_ID_DEFAULT);
-	cfg->maxDefects = preferences.getUChar("maxDef", MAX_DEFECTS_DEFAULT);
+	uint8_t loadedOrdinalId = preferences.getUChar("ordTypeId", ORDINAL_TYPE_ID_DEFAULT);
+	cfg->ordinalTypeId = (loadedOrdinalId >= ordinalStrings.size() || loadedOrdinalId >= ordinalTypes.size())
+		? ORDINAL_TYPE_ID_DEFAULT
+		: loadedOrdinalId;
+	cfg->maxDefects = std::clamp<uint8_t>(preferences.getUChar("maxDef", MAX_DEFECTS_DEFAULT), MAX_DEFECTS_MIN, MAX_DEFECTS_MAX);
 
 	// Operation Mode
 	cfg->infrastructureMode = preferences.getBool("infra", INFRASTRUCTURE_MODE_DEFAULT);
@@ -219,7 +230,8 @@ void loadConfiguration(DetectorConfiguration* cfg)
 	cfg->vocabSelected = loadedVocab.c_str();
 
 	// Misc. Stuff
-	cfg->minAxleTime = preferences.getUChar("minAxTime", MIN_AXLE_TIME_DEFAULT);
+	cfg->minAxleTime = std::clamp<uint8_t>(preferences.getUChar("minAxTime", MIN_AXLE_TIME_DEFAULT),
+		MIN_AXLE_TIME_MIN / MIN_AXLE_TIME_STEP_US, MIN_AXLE_TIME_MAX / MIN_AXLE_TIME_STEP_US);
 
 	// Config Tracking (volatile defaults)
 	cfg->externalConfigPresent = false;
@@ -432,8 +444,12 @@ void saveConfiguration(DetectorConfiguration* cfg)
 		preferences.putBool("talkDefOnly", cfg->talkOnDefectOnly);
 
 	// Exit Config
-	if(cfg->ordinalTypeId != preferences.getUChar("ordTypeId", ~cfg->ordinalTypeId))
-		preferences.putUChar("ordTypeId", cfg->ordinalTypeId);
+	uint8_t safeOrdinalId = (cfg->ordinalTypeId >= ordinalStrings.size() || cfg->ordinalTypeId >= ordinalTypes.size())
+		? ORDINAL_TYPE_ID_DEFAULT
+		: cfg->ordinalTypeId;
+	cfg->ordinalTypeId = safeOrdinalId;
+	if(safeOrdinalId != preferences.getUChar("ordTypeId", ~safeOrdinalId))
+		preferences.putUChar("ordTypeId", safeOrdinalId);
 
 	if(!cfg->externalMaxDefectsPresent)
 	{

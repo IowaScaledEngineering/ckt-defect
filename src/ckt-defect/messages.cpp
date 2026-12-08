@@ -503,6 +503,9 @@ void setDefaultMessages(MessageBundle& trackMessages, const DetectorConfiguratio
 	trackMessages.defects.clear();
 	
 	std::string alertMsg, detailMsg, displayMsg;
+	const std::string& ordinalPrefix = (cfg.ordinalTypeId < ordinalStrings.size())
+		? ordinalStrings[cfg.ordinalTypeId]
+		: ordinalStrings[0];
 
 	if(cfg.defectHotJournalEnable)
 	{
@@ -516,7 +519,7 @@ void setDefaultMessages(MessageBundle& trackMessages, const DetectorConfiguratio
 			alertMsg = "";
 			displayMsg = "";
 		}
-		detailMsg = ordinalStrings[cfg.ordinalTypeId] + " hot journal " + tmpMessage;
+		detailMsg = ordinalPrefix + " hot journal " + tmpMessage;
 		trackMessages.defects.emplace_back(alertMsg, displayMsg, detailMsg, cfg.defectHotJournalAxleRate);
 	}
 
@@ -532,7 +535,7 @@ void setDefaultMessages(MessageBundle& trackMessages, const DetectorConfiguratio
 			alertMsg = "";
 			displayMsg = "";
 		}
-		detailMsg = ordinalStrings[cfg.ordinalTypeId] + " hot wheel " + tmpMessage;
+		detailMsg = ordinalPrefix + " hot wheel " + tmpMessage;
 		trackMessages.defects.emplace_back(alertMsg, displayMsg, detailMsg, cfg.defectHotWheelAxleRate);
 	}
 
@@ -548,7 +551,7 @@ void setDefaultMessages(MessageBundle& trackMessages, const DetectorConfiguratio
 			alertMsg = "";
 			displayMsg = "";
 		}
-		detailMsg = ordinalStrings[cfg.ordinalTypeId] + " high impact wheel detected " + tmpMessage;
+		detailMsg = ordinalPrefix + " high impact wheel detected " + tmpMessage;
 		trackMessages.defects.emplace_back(alertMsg, displayMsg, detailMsg, cfg.defectHighImpactWheelAxleRate);
 	}
 
@@ -564,7 +567,7 @@ void setDefaultMessages(MessageBundle& trackMessages, const DetectorConfiguratio
 			alertMsg = "";
 			displayMsg = "";
 		}
-		detailMsg = ordinalStrings[cfg.ordinalTypeId] + std::string(" dragging equipment ") + (cfg.axleEnable ? "near " : "") + tmpMessage;
+		detailMsg = ordinalPrefix + std::string(" dragging equipment ") + (cfg.axleEnable ? "near " : "") + tmpMessage;
 		trackMessages.defects.emplace_back(alertMsg, displayMsg, detailMsg, cfg.defectDraggingEquipmentAxleRate);
 	}
 
@@ -580,7 +583,7 @@ void setDefaultMessages(MessageBundle& trackMessages, const DetectorConfiguratio
 			alertMsg = "";
 			displayMsg = "";
 		}
-		detailMsg = ordinalStrings[cfg.ordinalTypeId] + " high load " + tmpMessage;
+		detailMsg = ordinalPrefix + " high load " + tmpMessage;
 		trackMessages.defects.emplace_back(alertMsg, displayMsg, detailMsg, cfg.defectHighLoadAxleRate);
 	}
 
@@ -596,7 +599,7 @@ void setDefaultMessages(MessageBundle& trackMessages, const DetectorConfiguratio
 			alertMsg = "";
 			displayMsg = "";
 		}
-		detailMsg = ordinalStrings[cfg.ordinalTypeId] + " wide load " + tmpMessage;
+		detailMsg = ordinalPrefix + " wide load " + tmpMessage;
 		trackMessages.defects.emplace_back(alertMsg, displayMsg, detailMsg, cfg.defectWideLoadAxleRate);
 	}
 

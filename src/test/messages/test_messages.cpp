@@ -530,6 +530,23 @@ int main() {
 		assertLength(intgBundle.integrityTrainRate == 100,
 		             "updateMessages() applies NVS defectIntegrityTrainRate when not overridden",
 		             std::to_string(intgBundle.integrityTrainRate), "100");
+
+		// Verify setDefaultMessages() safely handles out-of-range ordinalTypeId
+		DetectorConfiguration ordCfg{};
+		ordCfg.ordinalTypeId = 99;
+		ordCfg.defectHotJournalEnable = true;
+		ordCfg.defectHotWheelEnable = true;
+		ordCfg.defectHighImpactWheelEnable = true;
+		ordCfg.defectDraggingEquipmentEnable = true;
+		ordCfg.defectHighLoadEnable = true;
+		ordCfg.defectWideLoadEnable = true;
+		MessageBundle ordBundle;
+		setDefaultMessages(ordBundle, ordCfg);
+		assertLength(ordBundle.defects.size() == 6 &&
+		             ordBundle.defects[0].detailMsg == " hot journal ",
+		             "setDefaultMessages() clamps out-of-range ordinalTypeId safely",
+		             ordBundle.defects.empty() ? "<empty>" : ordBundle.defects[0].detailMsg,
+		             " hot journal ");
 	}
 
 	std::cout << "\nTrain Length Test Summary: "
