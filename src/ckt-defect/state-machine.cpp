@@ -188,25 +188,42 @@ const char* DetectorStateMachine::getStateName(DetectorState state) const
 
 void DetectorStateMachine::enqueueMessageInternal(const std::string& spokenMsg, const std::string* dispMsg)
 {
-	ParserObject* obj = new ParserObject();
-	
 	// Spoken message processing
-	transformMessage(spokenMsg, obj->msg, *cfg, *data, trackNum, true, msgs);
-	toLowercase(obj->msg);  // lowercase before parsing
-
-	// Save pre-transformed spoken message for RPT playback
-	data->lastSpokenMsg = obj->msg;
-	data->lastSpokenMsgTime = millis();
+	std::string transformedSpoken;
+	transformMessage(spokenMsg, transformedSpoken, *cfg, *data, trackNum, true, msgs);
+	toLowercase(transformedSpoken);  // lowercase before parsing
 
 	// Conditional display message processing
+	std::string transformedDisplay;
 	if (dispMsg != nullptr)
 	{
-		transformMessage(*dispMsg, obj->displayMsg, *cfg, *data, trackNum, false, msgs);
-		data->lastDisplayMsg = obj->displayMsg;
+		transformMessage(*dispMsg, transformedDisplay, *cfg, *data, trackNum, false, msgs);
 	}
-	else
+
+	bool hasSpoken = (transformedSpoken.find_first_not_of(" \t\r\n") != std::string::npos);
+	bool hasDisplay = (transformedDisplay.find_first_not_of(" \t\r\n") != std::string::npos);
+	if (!hasSpoken && !hasDisplay)
 	{
-		data->lastDisplayMsg.clear();
+		return;
+	}
+
+	ParserObject* obj = new ParserObject();
+	obj->msg = std::move(transformedSpoken);
+	obj->displayMsg = std::move(transformedDisplay);
+
+	// Save pre-transformed spoken message for RPT playback only when non-empty
+	if (hasSpoken)
+	{
+		data->lastSpokenMsg = obj->msg;
+		data->lastSpokenMsgTime = millis();
+		if (dispMsg != nullptr)
+		{
+			data->lastDisplayMsg = obj->displayMsg;
+		}
+		else
+		{
+			data->lastDisplayMsg.clear();
+		}
 	}
 
 	Serial.print("--> ");
@@ -368,7 +385,7 @@ void DetectorStateMachine::update()
 				// We have enough axles, so let's continue
 				transitionTo(DetectorState::AXLE_COUNT);
 			}
-			else if(!data->axleDetect)
+			else if(!data->axleDetect && !data->irDetect)
 			{
 				// Timed out before min axles
 				if(data->axleInput1 || data->axleInput2)
