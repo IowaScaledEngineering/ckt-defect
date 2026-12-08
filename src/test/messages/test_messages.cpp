@@ -512,6 +512,24 @@ int main() {
 		assertLength(tempOut == "73", "#temp display rounds 72.6 to 73", tempOut, "73");
 
 		tempMgr->setMockTemperature(72.0);
+
+		// Verify updateMessages() preserves external integrityTrainRate override when no custom messages exist
+		DetectorConfiguration intgCfg{};
+		intgCfg.defectIntegrityTrainRate = 100;
+		intgCfg.externalMessagesPresent = false;
+		intgCfg.externalIntegrityTrainRatePresent = true;
+		MessageBundle intgBundle;
+		intgBundle.integrityTrainRate = 5;
+		updateMessages(intgBundle, intgCfg);
+		assertLength(intgBundle.integrityTrainRate == 5,
+		             "updateMessages() preserves external integrityTrainRate when no custom messages",
+		             std::to_string(intgBundle.integrityTrainRate), "5");
+
+		intgCfg.externalIntegrityTrainRatePresent = false;
+		updateMessages(intgBundle, intgCfg);
+		assertLength(intgBundle.integrityTrainRate == 100,
+		             "updateMessages() applies NVS defectIntegrityTrainRate when not overridden",
+		             std::to_string(intgBundle.integrityTrainRate), "100");
 	}
 
 	std::cout << "\nTrain Length Test Summary: "

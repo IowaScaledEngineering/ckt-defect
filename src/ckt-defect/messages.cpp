@@ -708,7 +708,10 @@ void setDefaultMessages(MessageBundle& trackMessages, const DetectorConfiguratio
 	// Detector Integrity Message
 	trackMessages.integrityMsg = tmpEntranceMessage + " integrity failure";
 	trackMessages.integrityDisplayMsg = tmpTrack + "\\INTEGRITY FAILURE\\";
-	trackMessages.integrityTrainRate = cfg.defectIntegrityTrainRate;
+	if (!cfg.externalIntegrityTrainRatePresent)
+	{
+		trackMessages.integrityTrainRate = cfg.defectIntegrityTrainRate;
+	}
 
 	// Min Axle Message
 	trackMessages.minAxleMsg = tmpEntranceMessage + " integrity failure" + tmpMessage;
