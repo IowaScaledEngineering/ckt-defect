@@ -586,6 +586,30 @@ int main() {
 
 		transformMessage("#milepost:4.2", mpOut, mpCfg, rd, 0, false, &mb);
 		assertLength(mpOut == "9999.90", "#milepost:4.2 scales 9999.9 to '9999.90'", mpOut, "9999.90");
+
+		// Verify High Load / Wide Load detailMsg includes "near " when axleEnable=true
+		DetectorConfiguration loadCfg{};
+		loadCfg.ordinalTypeId = 2; // "#ord alarm"
+		loadCfg.axleEnable = true;
+		loadCfg.defectHighLoadEnable = true;
+		loadCfg.defectWideLoadEnable = true;
+		MessageBundle loadBundle;
+		setDefaultMessages(loadBundle, loadCfg);
+		assertLength(loadBundle.defects.size() == 2 &&
+		             loadBundle.defects[0].detailMsg == "#ord alarm high load near Axle #axle" &&
+		             loadBundle.defects[1].detailMsg == "#ord alarm wide load near Axle #axle",
+		             "High Load & Wide Load detailMsg include 'near' when axleEnable=true",
+		             loadBundle.defects.size() == 2 ? (loadBundle.defects[0].detailMsg + " | " + loadBundle.defects[1].detailMsg) : "<bad size>",
+		             "#ord alarm high load near Axle #axle | #ord alarm wide load near Axle #axle");
+
+		loadCfg.axleEnable = false;
+		setDefaultMessages(loadBundle, loadCfg);
+		assertLength(loadBundle.defects.size() == 2 &&
+		             loadBundle.defects[0].detailMsg == "#ord alarm high load " &&
+		             loadBundle.defects[1].detailMsg == "#ord alarm wide load ",
+		             "High Load & Wide Load detailMsg omit 'near' when axleEnable=false",
+		             loadBundle.defects.size() == 2 ? (loadBundle.defects[0].detailMsg + " | " + loadBundle.defects[1].detailMsg) : "<bad size>",
+		             "#ord alarm high load  | #ord alarm wide load ");
 	}
 
 	std::cout << "\nTrain Length Test Summary: "

@@ -658,7 +658,7 @@ void setDefaultMessages(MessageBundle& trackMessages, const DetectorConfiguratio
 			alertMsg = "";
 			displayMsg = "";
 		}
-		detailMsg = ordinalPrefix + " high load " + tmpMessage;
+		detailMsg = ordinalPrefix + std::string(" high load ") + (cfg.axleEnable ? "near " : "") + tmpMessage;
 		trackMessages.defects.emplace_back(alertMsg, displayMsg, detailMsg, cfg.defectHighLoadAxleRate);
 	}
 
@@ -674,7 +674,7 @@ void setDefaultMessages(MessageBundle& trackMessages, const DetectorConfiguratio
 			alertMsg = "";
 			displayMsg = "";
 		}
-		detailMsg = ordinalPrefix + " wide load " + tmpMessage;
+		detailMsg = ordinalPrefix + std::string(" wide load ") + (cfg.axleEnable ? "near " : "") + tmpMessage;
 		trackMessages.defects.emplace_back(alertMsg, displayMsg, detailMsg, cfg.defectWideLoadAxleRate);
 	}
 
