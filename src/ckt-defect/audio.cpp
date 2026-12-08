@@ -59,8 +59,8 @@ static volatile bool killPlayer = false;
 static bool unmute;
 static uint8_t audioVolumeStep = VOL_STEP_NOM;
 static uint16_t audioVolume = 0;
-static uint8_t audioVolumeUpCoef = 0;
-static uint8_t audioVolumeDownCoef = 0;
+static uint8_t audioVolumeUpCoef = 1;
+static uint8_t audioVolumeDownCoef = 1;
 static uint16_t volumeLevels[] = {
 		0,      // 0
 		100,
@@ -208,7 +208,7 @@ uint8_t audioGetPopcornStep(void)
 
 void audioSetVolumeUpCoef(uint8_t value)
 {
-	audioVolumeUpCoef = value;
+	audioVolumeUpCoef = (value == 0) ? 1 : value;
 }
 
 
@@ -220,7 +220,7 @@ uint8_t audioGetVolumeUpCoef(void)
 
 void audioSetVolumeDownCoef(uint8_t value)
 {
-	audioVolumeDownCoef = value;
+	audioVolumeDownCoef = (value == 0) ? 1 : value;
 }
 
 
@@ -305,21 +305,23 @@ void audioProcessVolume(void)
 {
 	uint16_t deltaVolume;
 	uint16_t volumeTarget;
+	uint8_t upCoef = (audioVolumeUpCoef == 0) ? 1 : audioVolumeUpCoef;
+	uint8_t downCoef = (audioVolumeDownCoef == 0) ? 1 : audioVolumeDownCoef;
 	volumeTarget = volumeLevels[audioVolumeStep] * unmute;
 
 	if(audioVolume < volumeTarget)
 	{
 		deltaVolume = (volumeTarget - audioVolume);
-		if((deltaVolume > 0) && (deltaVolume < audioVolumeUpCoef))
-			deltaVolume = audioVolumeUpCoef;  // Make sure it goes all the way to min or max
-		audioVolume += deltaVolume / audioVolumeUpCoef;
+		if((deltaVolume > 0) && (deltaVolume < upCoef))
+			deltaVolume = upCoef;  // Make sure it goes all the way to min or max
+		audioVolume += deltaVolume / upCoef;
 	}
 	else if(audioVolume > volumeTarget)
 	{
 		deltaVolume = (audioVolume - volumeTarget);
-		if((deltaVolume > 0) && (deltaVolume < audioVolumeDownCoef))
-			deltaVolume = audioVolumeDownCoef;  // Make sure it goes all the way to min or max
-		audioVolume -= deltaVolume / audioVolumeDownCoef;
+		if((deltaVolume > 0) && (deltaVolume < downCoef))
+			deltaVolume = downCoef;  // Make sure it goes all the way to min or max
+		audioVolume -= deltaVolume / downCoef;
 	}
 }
 
@@ -399,13 +401,33 @@ static void audioPump(void *args)
 				}
 				else if(audioQueuePop(&wavSound))  // Should only get here when there is something in the queue, so portMAX_DELAY is fine
 				{
+					if(nullptr == wavSound.wav)
+					{
+						playerState = (!audioQueueEmpty() && wavSound.seamlessPlay)
+							? PLAYER_INIT
+							: ((oldSampleRate != 0) ? PLAYER_FLUSH : PLAYER_RESET);
+						break;
+					}
 setTestPoint(TP3);
 					wavSound.wav->open();         // Open the sound
 clrTestPoint(TP3);
-					if(wavSound.wav->getSampleRate() == oldSampleRate)
+					uint32_t sampleRate = wavSound.wav->getSampleRate();
+					if(0 == sampleRate)
+					{
+						wavSound.wav->close();
+						wavSound.wav = nullptr;
+						playerState = (!audioQueueEmpty() && wavSound.seamlessPlay)
+							? PLAYER_INIT
+							: ((oldSampleRate != 0) ? PLAYER_FLUSH : PLAYER_RESET);
+					}
+					else if(sampleRate == oldSampleRate)
+					{
 						playerState = PLAYER_PLAY;
+					}
 					else
+					{
 						playerState = PLAYER_RECONFIGURE;
+					}
 				}
 				break;
 
