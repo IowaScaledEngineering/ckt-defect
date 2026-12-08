@@ -57,6 +57,8 @@ LICENSE:
 // 3 sec watchdog 
 #define TWDT_TIMEOUT_MS    3000
 
+static esp_err_t twdtInitResult = ESP_OK;
+
 hw_timer_t * timer = NULL;
 volatile bool timerTick = false;
 
@@ -79,8 +81,12 @@ void setup()
 		.idle_core_mask = (1 << CONFIG_FREERTOS_NUMBER_OF_CORES) - 1,    // Bitmask of all cores
 		.trigger_panic = false,
 	};
-	esp_task_wdt_init(&twdt_config);
-    	esp_task_wdt_add(NULL); //add current thread to WDT watch
+	twdtInitResult = esp_task_wdt_init(&twdt_config);
+	if (twdtInitResult == ESP_ERR_INVALID_STATE)
+	{
+		twdtInitResult = esp_task_wdt_reconfigure(&twdt_config);
+	}
+	esp_task_wdt_add(NULL); //add current thread to WDT watch
 	esp_task_wdt_reset();
 
 	timer = timerBegin(1000000);                  // 1MHz = 1us
@@ -594,6 +600,12 @@ void loop()
 	{
 		esp_task_wdt_reset();
 		vTaskDelay(pdMS_TO_TICKS(50));
+	}
+
+	if (twdtInitResult != ESP_OK)
+	{
+		Serial.printf("! TWDT init/reconfigure failed: %d (%s)\n",
+			(int)twdtInitResult, esp_err_to_name(twdtInitResult));
 	}
 
 	if (sdCardInserted && !sdCardPresent)
