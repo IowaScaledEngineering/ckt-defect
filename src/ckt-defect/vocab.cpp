@@ -495,6 +495,7 @@ bool loadExternalVocab(DisplayLcd *lcd, const std::string& vocabSelected, const 
 #include "vocab/include/journal.h"
 #include "vocab/include/left.h"
 #include "vocab/include/length.h"
+#include "vocab/include/load.h"
 #include "vocab/include/main.h"
 #include "vocab/include/milepost.h"
 #include "vocab/include/minus.h"
@@ -523,6 +524,7 @@ bool loadExternalVocab(DisplayLcd *lcd, const std::string& vocabSelected, const 
 #include "vocab/include/west.h"
 #include "vocab/include/westbound.h"
 #include "vocab/include/wheel.h"
+#include "vocab/include/wide.h"
 #include "vocab/include/you.h"
 
 void loadInternalVocab(void)
@@ -566,6 +568,7 @@ void loadInternalVocab(void)
 	vocab.push_back(new MemSound("journal", vocab_journal, vocab_journal_len, 16000));
 	vocab.push_back(new MemSound("left", vocab_left, vocab_left_len, 16000));
 	vocab.push_back(new MemSound("length", vocab_length, vocab_length_len, 16000));
+	vocab.push_back(new MemSound("load", vocab_load, vocab_load_len, 16000));
 	vocab.push_back(new MemSound("main", vocab_main, vocab_main_len, 16000));
 	vocab.push_back(new MemSound("milepost", vocab_milepost, vocab_milepost_len, 16000));
 	vocab.push_back(new MemSound("minus", vocab_minus, vocab_minus_len, 16000));
@@ -594,5 +597,6 @@ void loadInternalVocab(void)
 	vocab.push_back(new MemSound("west", vocab_west, vocab_west_len, 16000));
 	vocab.push_back(new MemSound("westbound", vocab_westbound, vocab_westbound_len, 16000));
 	vocab.push_back(new MemSound("wheel", vocab_wheel, vocab_wheel_len, 16000));
+	vocab.push_back(new MemSound("wide", vocab_wide, vocab_wide_len, 16000));
 	vocab.push_back(new MemSound("you", vocab_you, vocab_you_len, 16000));
 }
