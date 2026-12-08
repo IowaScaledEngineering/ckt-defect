@@ -9,6 +9,17 @@
 #include <cmath>
 #include <format>
 
+namespace {
+std::string fitRow20(std::string s)
+{
+	if (s.length() > 20)
+		s.resize(20);
+	else if (s.length() < 20)
+		s.append(20 - s.length(), ' ');
+	return s;
+}
+} // namespace
+
 void MenuHome::onEnter()
 {
 	Menu::onEnter(); // Call the base implementation to clear display, clear button repeat states, etc.
@@ -369,7 +380,6 @@ MenuEvent MenuHome::update()
 				case 2: // Toggle Audio Mute (all states)
 					if(!muteState)
 					{
-						savedBacklightState = backlightState;
 						delayBacklightOff = false;
 						muteState = true;
 						audioMute();
@@ -379,7 +389,6 @@ MenuEvent MenuHome::update()
 					{
 						muteState = false;
 						audioUnmute();
-						backlightState = savedBacklightState;
 						if(!backlightState)
 						{
 							delayBacklightOff = false;
@@ -586,20 +595,13 @@ MenuEvent MenuVocabStatus::update()
 	disp->print(menuName);
 
 	// Line 1 (Row 1): Vocab currently in use
-	std::string vocabStr = cfg.externalVocabPresent ? cfg.vocabSelected : "Internal";
-	if (vocabStr.length() < 20) {
-		vocabStr.append(20 - vocabStr.length(), ' ');
-	}
+	std::string vocabStr = fitRow20(cfg.externalVocabPresent ? cfg.vocabSelected : "Internal");
 	disp->gotoxy(0, 1);
 	disp->print(vocabStr.c_str());
 
 	// Line 2 (Row 2): Words: N/M
 	size_t n = vocabGetSize();
-	std::string loadedStr = "Words: " + std::to_string(n) + "/" + std::to_string(requiredWordCount);
-	
-	if (loadedStr.length() < 20) {
-		loadedStr.append(20 - loadedStr.length(), ' ');
-	}
+	std::string loadedStr = fitRow20("Words: " + std::to_string(n) + "/" + std::to_string(requiredWordCount));
 	disp->gotoxy(0, 2);
 	disp->print(loadedStr.c_str());
 	
@@ -646,7 +648,7 @@ MenuEvent MenuVocabTest::update()
 	if (vocabGetSize() > 0)
 	{
 		std::string name = vocabGetName(currentIndex);
-		disp->print(centerString(name, 20).c_str());
+		disp->print(fitRow20(centerString(name.substr(0, 20), 20)).c_str());
 	}
 	else
 	{
@@ -911,20 +913,14 @@ MenuEvent MenuMemoryStatus::update()
 	disp->print(menuName);
 
 	// Line 1 (Row 1): Minimum free stack ever remaining on loopTask (bytes)
-	std::string stackStr = std::format("STACK: {}", (unsigned long)(uxTaskGetStackHighWaterMark(NULL) * sizeof(StackType_t)));
-	if (stackStr.length() < 20) {
-		stackStr.append(20 - stackStr.length(), ' ');
-	}
+	std::string stackStr = fitRow20(std::format("STACK: {}", (unsigned long)(uxTaskGetStackHighWaterMark(NULL) * sizeof(StackType_t))));
 	disp->gotoxy(0, 1);
 	disp->print(stackStr.c_str());
 
 	// Line 2 (Row 2): Internal SRAM heap minimum ever free & currently used (bytes)
-	std::string heapStr = std::format("HEAP: {} ({})",
+	std::string heapStr = fitRow20(std::format("HEAP:{} ({})",
 		(unsigned long)ESP.getMinFreeHeap(),
-		(unsigned long)(ESP.getHeapSize() - ESP.getFreeHeap()));
-	if (heapStr.length() < 20) {
-		heapStr.append(20 - heapStr.length(), ' ');
-	}
+		(unsigned long)(ESP.getHeapSize() - ESP.getFreeHeap())));
 	disp->gotoxy(0, 2);
 	disp->print(heapStr.c_str());
 
@@ -969,18 +965,12 @@ MenuEvent MenuVersion::update()
 	disp->print(menuName);
 
 	// Line 1 (Row 1): Ver: VERSION_STRING
-	std::string verStr = "Ver: " + std::string(VERSION_STRING);
-	if (verStr.length() < 20) {
-		verStr.append(20 - verStr.length(), ' ');
-	}
+	std::string verStr = fitRow20("Ver: " + std::string(VERSION_STRING));
 	disp->gotoxy(0, 1);
 	disp->print(verStr.c_str());
 
 	// Line 2 (Row 2): Git Rev: GIT_REV
-	std::string gitStr = "Git Rev: " + std::string(GIT_REV);
-	if (gitStr.length() < 20) {
-		gitStr.append(20 - gitStr.length(), ' ');
-	}
+	std::string gitStr = fitRow20("Git Rev: " + std::string(GIT_REV));
 	disp->gotoxy(0, 2);
 	disp->print(gitStr.c_str());
 

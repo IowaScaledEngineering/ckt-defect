@@ -74,9 +74,9 @@ void DisplayLcd::transmitChar(char c)
 	transmit(b);
 }
 
-void DisplayLcd::endTransmission(void)
+uint8_t DisplayLcd::endTransmission(void)
 {
-	_i2cPort->endTransmission();
+	return _i2cPort->endTransmission();
 }
 
 void DisplayLcd::command(uint8_t cmd)
@@ -202,14 +202,14 @@ void DisplayLcd::print(char c)
 
 	// Check if the hardware character matches what we want to print
 	if (_cache[_cursorY][_cursorX] != c) {
-		_cache[_cursorY][_cursorX] = c;
-		
 		// Force physical hardware to align with current cache cursor tracking before writing
 		gotoxySendCmd(_cursorX, _cursorY);
 		
 		beginTransmission();
 		transmitChar(c);
-		endTransmission();
+		if (endTransmission() == 0) {
+			_cache[_cursorY][_cursorX] = c;
+		}
 	}
 	
 	// Advance position state regardless of whether we physical wrote it
@@ -220,7 +220,22 @@ void DisplayLcd::print(const char *str)
 {
 	if (str == nullptr) return;
 
+	char pendingChars[LCD_COLS];
+	int pendingRow = 0;
+	int pendingStartX = 0;
+	int pendingCount = 0;
 	bool inTransaction = false;
+
+	auto flushTransaction = [&]() {
+		if (!inTransaction) return;
+		if (endTransmission() == 0) {
+			for (int k = 0; k < pendingCount; ++k) {
+				_cache[pendingRow][pendingStartX + k] = pendingChars[k];
+			}
+		}
+		pendingCount = 0;
+		inTransaction = false;
+	};
 
 	while (*str) {
 		char c = sanitizeLcdChar(*str);
@@ -231,20 +246,22 @@ void DisplayLcd::print(const char *str)
 				// Hardware relocation
 				gotoxySendCmd(_cursorX, _cursorY);
 				beginTransmission();
+				pendingRow = _cursorY;
+				pendingStartX = _cursorX;
+				pendingCount = 0;
 				inTransaction = true;
 			}
 
-			// Update the cache matrix and write the character into the active I2C packet
-			_cache[_cursorY][_cursorX] = c;
+			// Stage character for cache commit on ACK and write into the active I2C packet
+			if (pendingCount < LCD_COLS) {
+				pendingChars[pendingCount++] = c;
+			}
 			transmitChar(c);
 		} 
 		else {
 			// This character already matches the cache. 
 			// If we were actively streaming a mismatched block, send it over I2C now before we skip ahead.
-			if (inTransaction) {
-				endTransmission();
-				inTransaction = false;
-			}
+			flushTransaction();
 		}
 		
 		// Internal cursor state must advance in tandem with the processed string element
@@ -252,16 +269,13 @@ void DisplayLcd::print(const char *str)
 		if (_cursorX == 0 && inTransaction) {
 			// Close the I2C transaction on row wrap so the next character re-issues
 			// gotoxySendCmd() for the non-contiguous HD44780 DDRAM row offset
-			endTransmission();
-			inTransaction = false;
+			flushTransaction();
 		}
 		str++;
 	}
 
 	// Clean up any remaining buffered mismatch data at the end of the string loop
-	if (inTransaction) {
-		endTransmission();
-	}
+	flushTransaction();
 }
 
 void DisplayLcd::print(const std::string &str)
@@ -363,9 +377,9 @@ void DisplayLcd::syncBacklightHardware(void)
 		beginTransmission();
 		transmit(SETTING_COMMAND); // Set backlight amount
 		transmit(targetPhysicalBrightness);
-		endTransmission();
-
-		_hardwareBrightness = targetPhysicalBrightness; // Caches the active physical register state
+		if (endTransmission() == 0) {
+			_hardwareBrightness = targetPhysicalBrightness; // Caches active physical state only on ACK
+		}
 	}
 }
 
@@ -416,6 +430,20 @@ bool DisplayLcd::readKeys(void)
 
 		return true; // I2C request was successful (ACK'd)
 	}
+
+	// I2C request failed (NACK'd): synthesize KEY_RELEASE for any held buttons to stop auto-repeat
+	if (_lastButtonState & 0x0F)
+	{
+		for (int i = 0; i < 4; ++i)
+		{
+			if (_lastButtonState & (1 << i))
+			{
+				DisplayEvent relEvent = {DisplayEventType::KEY_RELEASE, i + 1};
+				eventQueue.push(relEvent);
+			}
+		}
+	}
+	_lastButtonState = 0;
 
 	return false; // I2C request failed (NACK'd)
 }

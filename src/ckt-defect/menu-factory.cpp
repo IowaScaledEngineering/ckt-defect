@@ -41,6 +41,7 @@ std::shared_ptr<Menu> menuDirectionEn;
 std::shared_ptr<Menu> menuRailNameEn;
 std::shared_ptr<Menu> menuTemperatureEn;
 
+std::shared_ptr<Menu> menuTrackConfig;
 std::shared_ptr<Menu> menuTrackNameA;
 std::shared_ptr<Menu> menuTrackNameB;
 std::shared_ptr<Menu> menuDirectionName1;
@@ -166,6 +167,12 @@ void updateAllMenuVisibility(const DetectorConfiguration &cfg)
 	}
 
 	// Hardware Names Overrides
+	if (cfg.externalTrackNamePresent[0] && cfg.externalTrackNamePresent[1]) {
+		if (menuTrackConfig) menuTrackConfig->hide();
+	} else {
+		if (menuTrackConfig) menuTrackConfig->unhide();
+	}
+
 	if (cfg.externalTrackNamePresent[0]) {
 		if (menuTrackNameA) menuTrackNameA->hide();
 	} else {
@@ -231,7 +238,7 @@ std::shared_ptr<Menu> createAppMenu(DetectorConfiguration &cfg, DisplayLcd *lcd,
 	);
 
 	// Track
-	auto menuTrackConfig = std::make_shared<MenuListSelector>("Track");
+	menuTrackConfig = std::make_shared<MenuListSelector>("Track");
 	menuTrackNameA = std::make_shared<MenuOptionSelector>(
 		"Track A Name", 
 		&cfg.trackNameId[0],

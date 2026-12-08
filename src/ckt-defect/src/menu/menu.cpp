@@ -8,9 +8,6 @@ bool Menu::getMenuInputEvent(DisplayEvent *ev)
 {
 	bool gotEvent = disp->getEvent(ev);
 
-	// Static variable to track when the current button hold sequence actually started
-	static uint32_t absoluteHoldStartTime = 0;
-
 	// Reset the absolute hold timer if no button is being pressed/held
 	if (lastButtonNum == 0)
 	{
@@ -57,8 +54,14 @@ void Menu::handleButtonPress(int keyNum)
 {
 	if(getMillis != nullptr) 
 	{ 
+		uint32_t now = getMillis();
+		if (lastButtonNum != keyNum)
+		{
+			isHolding = false;
+			absoluteHoldStartTime = now;
+		}
 		lastButtonNum = keyNum; 
-		lastButtonPressTime = getMillis(); 
+		lastButtonPressTime = now; 
 	}
 }
 
@@ -68,6 +71,7 @@ void Menu::handleButtonRelease(int keyNum)
 	{
 		lastButtonNum = 0;
 		isHolding = false;
+		absoluteHoldStartTime = 0;
 	}
 }
 

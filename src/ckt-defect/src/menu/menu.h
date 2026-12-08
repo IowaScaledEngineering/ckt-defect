@@ -32,6 +32,7 @@ class Menu : public std::enable_shared_from_this<Menu>
 		static inline uint32_t fastDelayMs = 100; // Default programmable time (ms) to fast repeat
 		static inline int lastButtonNum = 0;
 		static inline uint32_t lastButtonPressTime = 0;
+		static inline uint32_t absoluteHoldStartTime = 0;
 		static inline bool isHolding = false; // Tracks if initial timeout has expired
 
 		// Centralized value binding fields for underlying model modifications
@@ -65,6 +66,7 @@ class Menu : public std::enable_shared_from_this<Menu>
 			if(disp) disp->clear();
 			lastButtonNum = 0;
 			isHolding = false;
+			absoluteHoldStartTime = 0;
 		}
 		virtual MenuEvent update() = 0;
 
