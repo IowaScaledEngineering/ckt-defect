@@ -698,7 +698,8 @@ void updateTrackNames(DetectorConfiguration* cfg)
 	{
 		if (!cfg->externalTrackNamePresent[i])
 		{
-			cfg->trackName[i] = trackNames[cfg->trackNameId[i]];
+			uint8_t id = (cfg->trackNameId[i] < trackNames.size()) ? cfg->trackNameId[i] : 0;
+			cfg->trackName[i] = trackNames[id];
 		}
 	}
 }
@@ -712,9 +713,15 @@ void updateTrackNames(DetectorConfiguration* cfg, std::string trackA, std::strin
 void updateDirectionNames(DetectorConfiguration* cfg)
 {
 	if (!cfg->externalDirection1NamePresent)
-		cfg->direction1Name = cfg->directionEnable ? directionNames[cfg->direction1NameId] : "";
+	{
+		uint8_t id = (cfg->direction1NameId < directionNames.size()) ? cfg->direction1NameId : 0;
+		cfg->direction1Name = directionNames[id];
+	}
 	if (!cfg->externalDirection2NamePresent)
-		cfg->direction2Name = cfg->directionEnable ? directionNames[cfg->direction2NameId] : "";
+	{
+		uint8_t id = (cfg->direction2NameId < directionNames.size()) ? cfg->direction2NameId : 0;
+		cfg->direction2Name = directionNames[id];
+	}
 }
 
 void updateDirectionNames(DetectorConfiguration* cfg, std::string dir1, std::string dir2)
@@ -726,7 +733,10 @@ void updateDirectionNames(DetectorConfiguration* cfg, std::string dir1, std::str
 void updateRailNames(DetectorConfiguration* cfg)
 {
 	if (!cfg->externalRailNamePresent)
-		cfg->railName = railNames[cfg->railNameId];
+	{
+		uint8_t id = (cfg->railNameId < railNames.size()) ? cfg->railNameId : 0;
+		cfg->railName = railNames[id];
+	}
 }
 
 void updateRailNames(DetectorConfiguration* cfg, std::string rail)

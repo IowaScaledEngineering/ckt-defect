@@ -113,7 +113,7 @@ maxDefects = 3
 #
 #   #direction[:W]
 #     Inserts the detected travel direction name (e.g. "Eastbound", "Westbound").
-#     If direction detection is disabled or direction is undetermined, evaluates to "".
+#     If direction is undetermined, evaluates to "".
 #     Options:
 #       :W    Field width constraint for LCD display.
 #             Positive W (+W): Right-aligned with leading spaces; clipped to W chars.

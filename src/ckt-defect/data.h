@@ -26,7 +26,7 @@ LICENSE:
 
 struct DataBundle {
 	std::vector<std::string> defects;
-	uint8_t rail;
+	uint8_t rail = 0;
 	uint16_t axleCount = 0;
 	uint16_t totalAxles = 0;
 	uint16_t speed = 0;
@@ -35,7 +35,7 @@ struct DataBundle {
 	float speedFloatExit = 0;
 	uint32_t length = 0;
 	float lengthFloat = 0;
-	uint8_t direction;
+	uint8_t direction = 0;
 
 	// Saved pre-transformed spoken message and display message for RPT playback
 	std::string lastSpokenMsg;
