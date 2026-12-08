@@ -618,6 +618,62 @@ void testTooSlowInExitMsgConfig()
 	}
 }
 
+void testLineEndingsAndMaxLineLength()
+{
+	std::cout << "Running testLineEndingsAndMaxLineLength...\n";
+
+	// 1. CR-only (\r) line endings with leading comment (previously collapsed entire file into 1 comment)
+	{
+		DetectorConfiguration cfg;
+		MessageBundle msgs;
+		std::string config = "# CR-only config file\rtrackName1 = Main 1\r\rtrackName2 = Main 2\rmaxDefects = 4\r";
+		ConfigFileResult res = parseConfigurationString(config, cfg, msgs);
+		TEST_ASSERT(res.success, "CR-only config should parse successfully");
+		TEST_ASSERT(cfg.externalTrackNamePresent[0] && cfg.trackName[0] == "Main 1", "CR-only trackName1 parsed");
+		TEST_ASSERT(cfg.externalTrackNamePresent[1] && cfg.trackName[1] == "Main 2", "CR-only trackName2 parsed");
+		TEST_ASSERT(cfg.externalMaxDefectsPresent && cfg.maxDefects == 4, "CR-only maxDefects parsed");
+	}
+
+	// 2. Error line number accuracy with CRLF and CR-only blank lines
+	{
+		DetectorConfiguration cfg;
+		MessageBundle msgs;
+		std::string config = "trackName1 = Main 1\r\n\r\nunknownKey = 1\r\n";
+		ConfigFileResult res = parseConfigurationString(config, cfg, msgs);
+		TEST_ASSERT(!res.success, "CRLF unknownKey should fail");
+		TEST_ASSERT(res.errorLine == 3, "CRLF blank line preserves line number 3");
+	}
+	{
+		DetectorConfiguration cfg;
+		MessageBundle msgs;
+		std::string config = "trackName1 = Main 1\r\runknownKey = 1\r";
+		ConfigFileResult res = parseConfigurationString(config, cfg, msgs);
+		TEST_ASSERT(!res.success, "CR-only unknownKey should fail");
+		TEST_ASSERT(res.errorLine == 3, "CR-only blank line preserves line number 3");
+	}
+
+	// 3. Line exactly 1024 chars (comment) succeeds
+	{
+		DetectorConfiguration cfg;
+		MessageBundle msgs;
+		std::string config = "#" + std::string(1023, 'a') + "\ntrackName1 = Main 1\n";
+		ConfigFileResult res = parseConfigurationString(config, cfg, msgs);
+		TEST_ASSERT(res.success, "1024-char line should succeed");
+		TEST_ASSERT(cfg.trackName[0] == "Main 1", "Line after 1024-char comment parsed");
+	}
+
+	// 4. Line exceeding 1024 chars fails cleanly with Line Too Long
+	{
+		DetectorConfiguration cfg;
+		MessageBundle msgs;
+		std::string config = "trackName1 = Main 1\n#" + std::string(1024, 'a') + "\n";
+		ConfigFileResult res = parseConfigurationString(config, cfg, msgs);
+		TEST_ASSERT(!res.success, "1025-char line should fail");
+		TEST_ASSERT(res.errorLine == 2, "1025-char line reports line 2");
+		TEST_ASSERT(res.errorTitle == "Line Too Long", "Title is Line Too Long");
+	}
+}
+
 int main()
 {
 	std::cout << "========================================\n";
@@ -642,6 +698,7 @@ int main()
 	testIntegrityEnableConfig();
 	testMaxDefectsConfig();
 	testTooSlowInExitMsgConfig();
+	testLineEndingsAndMaxLineLength();
 	testDocConfigFile();
 
 	std::cout << "========================================\n";

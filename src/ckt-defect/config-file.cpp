@@ -557,17 +557,62 @@ ConfigFileResult ConfigFileParser::finish(int lastLineNumber)
 	return ConfigFileResult();
 }
 
+static constexpr size_t MAX_CONFIG_LINE_LEN = 1024;
+
+static bool readStreamLine(std::istream& is, std::string& outLine, bool& pendingCr, bool& lineTooLong)
+{
+	outLine.clear();
+	bool hasContent = false;
+	char c;
+
+	while (is.get(c))
+	{
+		if (c == '\n')
+		{
+			if (pendingCr)
+			{
+				pendingCr = false;
+				continue;
+			}
+			hasContent = true;
+			break;
+		}
+		if (c == '\r')
+		{
+			pendingCr = true;
+			hasContent = true;
+			break;
+		}
+		pendingCr = false;
+		hasContent = true;
+		if (outLine.size() >= MAX_CONFIG_LINE_LEN)
+		{
+			lineTooLong = true;
+			return false;
+		}
+		outLine.push_back(c);
+	}
+
+	return hasContent;
+}
+
 ConfigFileResult parseConfigurationStream(std::istream& is, DetectorConfiguration& cfg, MessageBundle& msgs)
 {
 	ConfigFileParser parser(cfg, msgs);
 	std::string line;
 	int lineNum = 0;
-	while (std::getline(is, line))
+	bool pendingCr = false;
+	bool lineTooLong = false;
+	while (readStreamLine(is, line, pendingCr, lineTooLong))
 	{
 		lineNum++;
 		ConfigFileResult res = parser.processLine(line, lineNum);
 		if (!res.success)
 			return res;
+	}
+	if (lineTooLong)
+	{
+		return ConfigFileResult(lineNum + 1, "Line Too Long", "Max " + std::to_string(MAX_CONFIG_LINE_LEN) + " chars");
 	}
 	return parser.finish(lineNum);
 }
@@ -585,6 +630,9 @@ struct FatFsLineReader
 	char buf[512];
 	UINT pos = 0;
 	UINT len = 0;
+	FRESULT lastResult = FR_OK;
+	bool lineTooLong = false;
+	bool pendingCr = false;
 
 	explicit FatFsLineReader(FIL *file) : fp(file) {}
 
@@ -597,8 +645,15 @@ struct FatFsLineReader
 		{
 			if (pos >= len)
 			{
+				esp_task_wdt_reset();
 				UINT bytesRead = 0;
-				if (f_read(fp, buf, sizeof(buf), &bytesRead) != FR_OK || bytesRead == 0)
+				FRESULT fr = f_read(fp, buf, sizeof(buf), &bytesRead);
+				if (fr != FR_OK)
+				{
+					lastResult = fr;
+					return false;
+				}
+				if (bytesRead == 0)
 				{
 					break;
 				}
@@ -607,11 +662,29 @@ struct FatFsLineReader
 			}
 
 			char c = buf[pos++];
-			hasContent = true;
-			if (c == '\r')
-				continue;
 			if (c == '\n')
+			{
+				if (pendingCr)
+				{
+					pendingCr = false;
+					continue;
+				}
+				hasContent = true;
 				break;
+			}
+			if (c == '\r')
+			{
+				pendingCr = true;
+				hasContent = true;
+				break;
+			}
+			pendingCr = false;
+			hasContent = true;
+			if (outLine.size() >= MAX_CONFIG_LINE_LEN)
+			{
+				lineTooLong = true;
+				return false;
+			}
 			outLine.push_back(c);
 		}
 
@@ -702,6 +775,25 @@ bool loadExternalConfigFile(const char* filepath, DetectorConfiguration& cfg, Me
 			freezeOnError(lcd, res.errorLine, res.errorTitle, res.errorDetail);
 			return false;
 		}
+	}
+
+	if (reader->lastResult != FR_OK)
+	{
+		FRESULT err = reader->lastResult;
+		f_close(fp.get());
+		reader.reset();
+		fp.reset();
+		freezeOnError(lcd, lineNum + 1, "SD Read Error", "FatFs err " + std::to_string(err));
+		return false;
+	}
+
+	if (reader->lineTooLong)
+	{
+		f_close(fp.get());
+		reader.reset();
+		fp.reset();
+		freezeOnError(lcd, lineNum + 1, "Line Too Long", "Max " + std::to_string(MAX_CONFIG_LINE_LEN) + " chars");
+		return false;
 	}
 
 	ConfigFileResult finishRes = parser.finish(lineNum);
