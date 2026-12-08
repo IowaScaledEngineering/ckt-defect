@@ -360,7 +360,20 @@ static void audioPump(void *args)
 			}
 
 			case PLAYER_PTT_DELAY:
-				if((millis() - pttStartTime) >= audioPttDelayMillis)
+				if(stopPlayer)
+				{
+					stopPlayer = false;
+					WavSound discarded;
+					while(xQueueReceive(wavSoundQueue, &discarded, 0) == pdTRUE)
+					{
+						if(nullptr != discarded.wav)
+						{
+							discarded.wav->close();
+						}
+					}
+					playerState = PLAYER_RESET;
+				}
+				else if((millis() - pttStartTime) >= audioPttDelayMillis)
 				{
 					playerState = PLAYER_INIT;
 				}
@@ -371,7 +384,20 @@ static void audioPump(void *args)
 				break;
 
 			case PLAYER_INIT:
-				if(audioQueuePop(&wavSound))  // Should only get here when there is something in the queue, so portMAX_DELAY is fine
+				if(stopPlayer)
+				{
+					stopPlayer = false;
+					WavSound discarded;
+					while(xQueueReceive(wavSoundQueue, &discarded, 0) == pdTRUE)
+					{
+						if(nullptr != discarded.wav)
+						{
+							discarded.wav->close();
+						}
+					}
+					playerState = (oldSampleRate != 0) ? PLAYER_FLUSH : PLAYER_RESET;
+				}
+				else if(audioQueuePop(&wavSound))  // Should only get here when there is something in the queue, so portMAX_DELAY is fine
 				{
 setTestPoint(TP3);
 					wavSound.wav->open();         // Open the sound
@@ -380,7 +406,6 @@ clrTestPoint(TP3);
 						playerState = PLAYER_PLAY;
 					else
 						playerState = PLAYER_RECONFIGURE;
-					stopPlayer = false;  // Needed here in case we run out of samples before muting is complete
 				}
 				break;
 
@@ -504,6 +529,7 @@ clrTestPoint(TP0);
 				gpio_set_level(I2S_SD, 0);             // Disable amplifier
 				i2s_channel_disable(i2s_tx_handle);  // Disable I2S
 				oldSampleRate = 0;
+				stopPlayer = false;
 				playerState = PLAYER_IDLE;
 				break;
 			
@@ -589,6 +615,7 @@ void audioInit(void)
 
 	gpio_set_level(I2S_SD, 1);	// Enable amplifier
 
+	stopPlayer = false;
 	killPlayer = false;
 	xTaskCreate(audioPump, "audioPump", 8192, NULL, AUDIO_TASK_PRIORITY, &audioPumpHandle);
 }

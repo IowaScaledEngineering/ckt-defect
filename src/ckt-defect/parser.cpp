@@ -206,8 +206,11 @@ static void parseTask(void *args)
 									}
 								}
 							}
-							wavSound.wav = new ToneSound(1600 * decisecs, 16000, attenuation);
-							heapAllocated = true;
+							if(decisecs > 0)
+							{
+								wavSound.wav = new ToneSound(1600 * decisecs, 16000, attenuation);
+								heapAllocated = true;
+							}
 						}
 						else if(lookup_token.starts_with("#pause"))
 						{
@@ -231,8 +234,11 @@ static void parseTask(void *args)
 									}
 								}
 							}
-							wavSound.wav = new SilenceSound(1600 * decisecs, 16000);
-							heapAllocated = true;
+							if(decisecs > 0)
+							{
+								wavSound.wav = new SilenceSound(1600 * decisecs, 16000);
+								heapAllocated = true;
+							}
 						}
 						else if(lookup_token.starts_with("#count"))
 						{
