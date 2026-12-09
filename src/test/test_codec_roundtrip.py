@@ -13,9 +13,13 @@ import os
 import subprocess
 import yaml
 
-sys.path.insert(0, os.path.abspath("tools"))
-from unpack_config import unpack_config, calculate_crc16, decode_base32, CROCKFORD_MAP
-from gen_codec import parse_configuration_h, verify_nvm_coverage
+TEST_DIR = os.path.dirname(os.path.abspath(__file__))
+SRC_DIR = os.path.dirname(TEST_DIR)
+TOOLS_DIR = os.path.join(SRC_DIR, "tools")
+
+sys.path.insert(0, TOOLS_DIR)
+from unpack_config import unpack_config, calculate_crc16, decode_base32, BitReader, CROCKFORD_MAP
+from gen_codec import parse_configuration_h, verify_nvm_coverage, CONFIG_H_PATH, CONFIG_CPP_PATH, SCHEMA_DIR
 
 CROCKFORD_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 
@@ -92,7 +96,7 @@ def encode_test_payload(schema, values):
 
 def test_round_trip():
     print("--- Test 1: Full Round-Trip Serialization & Deserialization ---")
-    with open("tools/schemas/schema_v1.yaml", "r") as f:
+    with open(os.path.join(SCHEMA_DIR, "schema_v1.yaml"), "r") as f:
         schema = yaml.safe_load(f)
 
     test_config = {
@@ -189,19 +193,75 @@ def test_crc_rejection(code):
 
 def test_nvm_coverage_guard():
     print("\n--- Test 4: NVM Coverage Guard Check ---")
-    _, _, fields = parse_configuration_h("ckt-defect/configuration.h")
+    _, _, fields = parse_configuration_h(CONFIG_H_PATH)
     # Verify current fields pass
-    verify_nvm_coverage("ckt-defect/configuration.cpp", fields)
+    verify_nvm_coverage(CONFIG_CPP_PATH, fields)
     print("[PASS] Current configuration passes 100% NVM coverage check.")
 
     # Remove one field and verify it fails
     incomplete_fields = [f for f in fields if f["name"] != "volumeStep"]
     try:
-        verify_nvm_coverage("ckt-defect/configuration.cpp", incomplete_fields)
+        verify_nvm_coverage(CONFIG_CPP_PATH, incomplete_fields)
         assert False, "Expected missing NVM field error did not trigger!"
     except RuntimeError as e:
         assert "volumeStep" in str(e)
         print(f"[PASS] Omission of 'volumeStep' caught by NVM guard as expected.")
+
+def test_base32_padding_validation(code):
+    print("\n--- Test 5: Base32 Trailing Padding & Dangling-Char Validation ---")
+    # Test valid 1-byte code ("ZW" encodes [0xFF] with 2 zero padding bits)
+    assert decode_base32("ZW") == b"\xff"
+
+    # Flip a trailing padding bit ("ZX" has low bit = 1 in padding) -> must reject
+    try:
+        decode_base32("ZX")
+        assert False, "Expected non-zero Base32 padding to be rejected!"
+    except ValueError as e:
+        assert "padding" in str(e).lower()
+        print(f"[PASS] Non-zero Base32 padding rejected: {e}")
+
+    # Dangling extra character (1 char = 5 bits < 1 byte) -> must reject
+    try:
+        decode_base32("0")
+        assert False, "Expected dangling Base32 character to be rejected!"
+    except ValueError as e:
+        assert "length" in str(e).lower() or "dangling" in str(e).lower()
+        print(f"[PASS] Dangling Base32 character rejected: {e}")
+
+    # Also test flipping only a trailing padding bit on the real config code if it has trailing pad bits
+    bits_left = (len(code) * 5) % 8
+    if bits_left > 0:
+        last_val = CROCKFORD_MAP[code[-1]]
+        corrupted_pad = code[:-1] + CROCKFORD_ALPHABET[last_val ^ 1]
+        try:
+            unpack_config(corrupted_pad)
+            assert False, "Expected corrupted padding bit on real code to be rejected!"
+        except ValueError as e:
+            assert "padding" in str(e).lower()
+            print(f"[PASS] Corrupted padding bit on config code rejected: {e}")
+
+def test_varint_bounds():
+    print("\n--- Test 6: Varint 5-Byte / 32-Bit Bounds Validation ---")
+    # Max valid uint32_t (0xFFFFFFFF): 5 bytes, 5th byte = 0x0F
+    max_u32_bytes = bytes([0xFF, 0xFF, 0xFF, 0xFF, 0x0F])
+    assert BitReader(max_u32_bytes).read_varint() == 0xFFFFFFFF
+    print("[PASS] Maximum 32-bit unsigned varint (0xFFFFFFFF) decoded cleanly.")
+
+    # 5th byte with bit 4 set (0x10 -> 2^32) must fail
+    try:
+        BitReader(bytes([0x80, 0x80, 0x80, 0x80, 0x10])).read_varint()
+        assert False, "Expected 33-bit varint to be rejected!"
+    except ValueError as e:
+        assert "overflow" in str(e).lower()
+        print(f"[PASS] 33-bit 5-byte varint rejected: {e}")
+
+    # 6-byte varint (5th byte has continuation bit 0x80 set) must fail
+    try:
+        BitReader(bytes([0x80, 0x80, 0x80, 0x80, 0x80, 0x01])).read_varint()
+        assert False, "Expected 6-byte varint to be rejected!"
+    except ValueError as e:
+        assert "overflow" in str(e).lower()
+        print(f"[PASS] 6-byte varint rejected: {e}")
 
 def main():
     print("================================================================")
@@ -211,6 +271,8 @@ def main():
     test_typo_tolerance(code)
     test_crc_rejection(code)
     test_nvm_coverage_guard()
+    test_base32_padding_validation(code)
+    test_varint_bounds()
     print("\n================================================================")
     print(" ALL TESTS PASSED SUCCESSFULLY!")
     print("================================================================")

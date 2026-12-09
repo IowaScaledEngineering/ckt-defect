@@ -16,10 +16,12 @@ import re
 import sys
 import yaml
 
-CONFIG_H_PATH = "ckt-defect/configuration.h"
-CONFIG_CPP_PATH = "ckt-defect/configuration.cpp"
-OUTPUT_H_PATH = "ckt-defect/config-codec.h"
-SCHEMA_DIR = "tools/schemas"
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+SRC_DIR = os.path.dirname(SCRIPT_DIR)
+CONFIG_H_PATH = os.path.join(SRC_DIR, "ckt-defect", "configuration.h")
+CONFIG_CPP_PATH = os.path.join(SRC_DIR, "ckt-defect", "configuration.cpp")
+OUTPUT_H_PATH = os.path.join(SRC_DIR, "ckt-defect", "config-codec.h")
+SCHEMA_DIR = os.path.join(SCRIPT_DIR, "schemas")
 
 def parse_configuration_h(path):
     with open(path, "r", encoding="utf-8") as f:
@@ -254,7 +256,8 @@ def generate_cpp_header(schema_version, limits, fields, expanded_fields, output_
     lines.append("// ============================================================================")
     lines.append("#pragma once")
     lines.append("")
-    lines.append("#include <Arduino.h>")
+    lines.append("#include <cstddef>")
+    lines.append("#include <cstdint>")
     lines.append("#include <string>")
     lines.append("#include <vector>")
     lines.append("#include <cmath>")

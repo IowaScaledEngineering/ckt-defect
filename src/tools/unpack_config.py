@@ -13,6 +13,8 @@ import argparse
 import json
 import yaml
 
+DEFAULT_SCHEMA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "schemas")
+
 CROCKFORD_MAP = {c: i for i, c in enumerate("0123456789ABCDEFGHJKMNPQRSTVWXYZ")}
 # Normalizations for human error tolerance
 CROCKFORD_MAP['O'] = 0
@@ -33,6 +35,11 @@ def decode_base32(code_str: str) -> bytes:
         while bits_left >= 8:
             bits_left -= 8
             out.append((buffer >> bits_left) & 0xFF)
+
+    if bits_left >= 5:
+        raise ValueError("Invalid Crockford Base32 length (dangling trailing character).")
+    if bits_left > 0 and (buffer & ((1 << bits_left) - 1)) != 0:
+        raise ValueError("Invalid Crockford Base32 padding (non-zero trailing bits).")
 
     return bytes(out)
 
@@ -69,17 +76,17 @@ class BitReader:
     def read_varint(self) -> int:
         result = 0
         shift = 0
-        while True:
+        for byte_idx in range(5):
             byte = self.read_bits(8)
+            if byte_idx == 4 and (byte & 0xF0) != 0:
+                raise ValueError("Varint overflow (exceeds 32-bit unsigned integer).")
             result |= (byte & 0x7F) << shift
             if not (byte & 0x80):
-                break
+                return result
             shift += 7
-            if shift > 35:
-                raise ValueError("Varint overflow.")
-        return result
+        raise ValueError("Varint overflow (exceeds 5 bytes).")
 
-def unpack_config(code_str: str, schema_dir="tools/schemas"):
+def unpack_config(code_str: str, schema_dir=DEFAULT_SCHEMA_DIR):
     raw_bytes = decode_base32(code_str)
     if len(raw_bytes) < 3:
         raise ValueError(f"Code string is too short ({len(raw_bytes)} bytes).")
@@ -179,7 +186,7 @@ def main():
     parser = argparse.ArgumentParser(description="Decode ckt-defect Configuration String.")
     parser.add_argument("code", help="Alphanumeric Crockford Base32 configuration string")
     parser.add_argument("--json", action="store_true", help="Output JSON instead of table")
-    parser.add_argument("--schema-dir", default="tools/schemas", help="Directory containing schema YAML files")
+    parser.add_argument("--schema-dir", default=DEFAULT_SCHEMA_DIR, help="Directory containing schema YAML files")
     args = parser.parse_args()
 
     try:

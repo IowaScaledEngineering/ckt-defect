@@ -157,7 +157,7 @@ static void parseTask(void *args)
 						wavSound.wav = nullptr;
 						wavSound.owned = false;
 
-						if(lookup_token.starts_with("#tone"))
+						if(lookup_token == "#tone" || lookup_token.starts_with("#tone="))
 						{
 							// 1kHz tone: #tone=M,N
 							// M = length in decisecs [optional]
@@ -212,7 +212,7 @@ static void parseTask(void *args)
 								wavSound.owned = true;
 							}
 						}
-						else if(lookup_token.starts_with("#pause"))
+						else if(lookup_token == "#pause" || lookup_token.starts_with("#pause="))
 						{
 							// Silence: #pause=M
 							// M = length in decisecs [optional]
@@ -240,12 +240,12 @@ static void parseTask(void *args)
 								wavSound.owned = true;
 							}
 						}
-						else if(lookup_token.starts_with("#count"))
+						else if(lookup_token == "#count")
 						{
 							wavSound.wav = vocabGetWord(std::to_string(count));
 							count++;
 						}
-						else if(lookup_token.starts_with("#ord"))
+						else if(lookup_token == "#ord")
 						{
 							wavSound.wav = vocabGetWord(getOrdinalWord(count));
 							count++;

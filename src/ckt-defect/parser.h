@@ -1,7 +1,7 @@
 /*************************************************************************
 Title:    Message Parser
 Authors:  Michael Petersen <railfan@drgw.net>
-File:     parser.cpp
+File:     parser.h
 License:  GNU General Public License v3
 
 LICENSE:
@@ -24,7 +24,6 @@ LICENSE:
 #include "common.h"
 #include "sound.h"
 #include "audio.h"
-#include "parser.h"
 
 struct ParserObject {
 	std::string msg;          // Spoken message string

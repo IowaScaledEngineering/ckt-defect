@@ -4,7 +4,8 @@
 // ============================================================================
 #pragma once
 
-#include <Arduino.h>
+#include <cstddef>
+#include <cstdint>
 #include <string>
 #include <vector>
 #include <cmath>
