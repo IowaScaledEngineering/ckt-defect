@@ -201,10 +201,11 @@ static void showSplashScreen(DisplayLcd* lcd)
 	lcd->print("www.iascaled.com");
 }
 
+static sdmmc_card_t *sdCard = NULL;
+
 static bool mountSdCard(void)
 {
-	// Direct FatFs Mount via ESP-IDF VFS SDSPI Driver
-	sdmmc_card_t *card = NULL;
+	// Direct FatFs Mount via ESP-IDF VFS SDSPI Driver (registers and mounts FatFs drive "0:")
 	sdmmc_host_t host = SDSPI_HOST_DEFAULT();
 	host.slot = SPI2_HOST;
 
@@ -227,6 +228,7 @@ static bool mountSdCard(void)
 	if (bus_err != ESP_OK && bus_err != ESP_ERR_INVALID_STATE)
 	{
 		Serial.printf("SPI Bus Init Failed: %s (0x%X)\n", esp_err_to_name(bus_err), bus_err);
+		return false;
 	}
 
 	sdspi_device_config_t slot_config = SDSPI_DEVICE_CONFIG_DEFAULT();
@@ -238,25 +240,15 @@ static bool mountSdCard(void)
 	mount_config.max_files = 5;
 	mount_config.allocation_unit_size = 16 * 1024;
 
-	// Static FATFS object must outlive this function
-	static FATFS sd_fatfs;
-
-	esp_err_t mount_err = esp_vfs_fat_sdspi_mount("/sdcard", &host, &slot_config, &mount_config, &card);
+	esp_err_t mount_err = esp_vfs_fat_sdspi_mount("/sdcard", &host, &slot_config, &mount_config, &sdCard);
 	if (mount_err == ESP_OK)
 	{
-		// Mount volume "0:" explicitly for direct FatFs (f_*) functions
-		FRESULT fr = f_mount(&sd_fatfs, "0:", 1);
-		if (fr == FR_OK)
-		{
-			Serial.println("SD Card mounted successfully for FatFs\n");
-			return true;
-		}
-		else
-		{
-			Serial.printf("f_mount failed with code: %d\n", fr);
-		}
+		Serial.println("SD Card mounted successfully for FatFs\n");
+		return true;
 	}
 
+	sdCard = NULL;
+	Serial.printf("SD Card mount failed: %s (0x%X)\n", esp_err_to_name(mount_err), mount_err);
 	return false;
 }
 
