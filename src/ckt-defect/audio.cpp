@@ -37,6 +37,32 @@ LICENSE:
 #define I2S_NBUFFERS    6
 
 static i2s_chan_handle_t i2s_tx_handle = NULL;
+static volatile bool i2sEnabled = false;
+
+static void audioDisableOutput(void)
+{
+	gpio_set_level(I2S_SD, 0);  // Disable amplifier
+	if(i2sEnabled && NULL != i2s_tx_handle)
+	{
+		i2s_channel_disable(i2s_tx_handle);
+		i2sEnabled = false;
+	}
+}
+
+static void audioEnableOutput(void)
+{
+	if(!i2sEnabled && NULL != i2s_tx_handle)
+	{
+		if(ESP_OK == i2s_channel_enable(i2s_tx_handle))
+		{
+			i2sEnabled = true;
+		}
+	}
+	if(i2sEnabled)
+	{
+		gpio_set_level(I2S_SD, 1);  // Enable amplifier
+	}
+}
 
 static QueueHandle_t wavSoundQueue = NULL;
 
@@ -239,7 +265,7 @@ void audioMute(void)
 void audioUnmute(void)
 {
 	unmute = true;
-	if (audioIsPlaying())
+	if (i2sEnabled)
 	{
 		gpio_set_level(I2S_SD, 1);
 	}
@@ -420,7 +446,7 @@ clrTestPoint(TP3);
 							? PLAYER_INIT
 							: ((oldSampleRate != 0) ? PLAYER_FLUSH : PLAYER_RESET);
 					}
-					else if(sampleRate == oldSampleRate)
+					else if(sampleRate == oldSampleRate && i2sEnabled)
 					{
 						playerState = PLAYER_PLAY;
 					}
@@ -433,11 +459,9 @@ clrTestPoint(TP3);
 
 			case PLAYER_RECONFIGURE:
 				clk_cfg = I2S_STD_CLK_DEFAULT_CONFIG(wavSound.wav->getSampleRate());
-				gpio_set_level(I2S_SD, 0);             // Disable amplifier
-				i2s_channel_disable(i2s_tx_handle);  // Disable I2S
+				audioDisableOutput();
 				i2s_channel_reconfig_std_clock(i2s_tx_handle, &clk_cfg);  // Reset sample rate
-				i2s_channel_enable(i2s_tx_handle);  // Enable I2S
-				gpio_set_level(I2S_SD, 1);             // Enable amplifier
+				audioEnableOutput();
 				oldSampleRate = wavSound.wav->getSampleRate();
 				playerState = PLAYER_PLAY;
 				break;
@@ -535,7 +559,7 @@ clrTestPoint(TP0);
 			case PLAYER_FLUSHING:
 				#pragma GCC diagnostic pop
 				outputValue = 0;
-				while(flushCount < dmaBufferSize)
+				while(i2sEnabled && flushCount < dmaBufferSize)
 				{
 					i2s_channel_write(i2s_tx_handle, &outputValue, sizeof(outputValue), &bytesWritten, portMAX_DELAY);
 					flushCount += sizeof(outputValue);
@@ -548,8 +572,7 @@ clrTestPoint(TP0);
 				{
 					pttDisable();
 				}
-				gpio_set_level(I2S_SD, 0);             // Disable amplifier
-				i2s_channel_disable(i2s_tx_handle);  // Disable I2S
+				audioDisableOutput();
 				oldSampleRate = 0;
 				stopPlayer = false;
 				playerState = PLAYER_IDLE;
@@ -571,7 +594,7 @@ clrTestPoint(TP0);
 			{
 				pttDisable();
 			}
-			gpio_set_level(I2S_SD, 0);
+			audioDisableOutput();
 			playerState = PLAYER_IDLE;
 			killPlayer = false;
 			break;  // Escape the while loop
@@ -626,16 +649,13 @@ void audioInit(void)
 	};
 
 	i2s_channel_init_std_mode(i2s_tx_handle, &std_cfg);
-
-	i2s_channel_enable(i2s_tx_handle);
+	i2sEnabled = false;
 
 	i2s_chan_info_t chan_info;
 	i2s_channel_get_info(i2s_tx_handle, &chan_info);
 	dmaBufferSize = chan_info.total_dma_buf_size;
 	Serial.print("DMA buffer size: ");
 	Serial.println(dmaBufferSize);
-
-	gpio_set_level(I2S_SD, 1);	// Enable amplifier
 
 	stopPlayer = false;
 	killPlayer = false;
@@ -675,7 +695,7 @@ void audioTerminate(void)
 	}
 	if(NULL != i2s_tx_handle)
 	{
-		i2s_channel_disable(i2s_tx_handle);
+		audioDisableOutput();
 		i2s_del_channel(i2s_tx_handle);
 		i2s_tx_handle = NULL;
 	}
