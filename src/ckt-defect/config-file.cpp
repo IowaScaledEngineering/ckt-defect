@@ -745,7 +745,7 @@ void freezeOnError(DisplayLcd* lcd, int lineNum, const std::string& errTitle, co
 			audioProcessVolume();
 			if (honksRemaining > 0)
 			{
-				WavSound ws = { hornSound, honksRemaining > 1 };
+				WavSound ws = { hornSound, honksRemaining > 1, false };
 				if (audioQueuePush(&ws, 0))
 				{
 					honksRemaining--;

@@ -21,6 +21,7 @@ LICENSE:
 
 #include <Arduino.h>
 #include <SPI.h>
+#include <atomic>
 #include <stdlib.h>
 #include "driver/i2s_std.h"
 #include "driver/gpio.h"
@@ -37,28 +38,42 @@ LICENSE:
 #define I2S_NBUFFERS    6
 
 static i2s_chan_handle_t i2s_tx_handle = NULL;
-static volatile bool i2sEnabled = false;
+static std::atomic<bool> i2sEnabled{false};
+
+static void releaseWavSound(WavSound& ws)
+{
+	if(nullptr != ws.wav)
+	{
+		ws.wav->close();
+		if(ws.owned)
+		{
+			delete ws.wav;
+		}
+		ws.wav = nullptr;
+		ws.owned = false;
+	}
+}
 
 static void audioDisableOutput(void)
 {
 	gpio_set_level(I2S_SD, 0);  // Disable amplifier
-	if(i2sEnabled && NULL != i2s_tx_handle)
+	if(i2sEnabled.load(std::memory_order_acquire) && NULL != i2s_tx_handle)
 	{
 		i2s_channel_disable(i2s_tx_handle);
-		i2sEnabled = false;
+		i2sEnabled.store(false, std::memory_order_release);
 	}
 }
 
 static void audioEnableOutput(void)
 {
-	if(!i2sEnabled && NULL != i2s_tx_handle)
+	if(!i2sEnabled.load(std::memory_order_acquire) && NULL != i2s_tx_handle)
 	{
 		if(ESP_OK == i2s_channel_enable(i2s_tx_handle))
 		{
-			i2sEnabled = true;
+			i2sEnabled.store(true, std::memory_order_release);
 		}
 	}
-	if(i2sEnabled)
+	if(i2sEnabled.load(std::memory_order_acquire))
 	{
 		gpio_set_level(I2S_SD, 1);  // Enable amplifier
 	}
@@ -78,16 +93,16 @@ typedef enum
 	PLAYER_RESET,
 } PlayerState;
 
-static volatile PlayerState playerState;
-static volatile bool stopPlayer;
-static volatile bool killPlayer = false;
+static std::atomic<PlayerState> playerState{PLAYER_IDLE};
+static std::atomic<bool> stopPlayer{false};
+static std::atomic<bool> killPlayer{false};
 
-static bool unmute;
-static uint8_t audioVolumeStep = VOL_STEP_NOM;
-static uint16_t audioVolume = 0;
-static uint8_t audioVolumeUpCoef = 1;
-static uint8_t audioVolumeDownCoef = 1;
-static uint16_t volumeLevels[] = {
+static std::atomic<bool> unmute{false};
+static std::atomic<uint8_t> audioVolumeStep{VOL_STEP_NOM};
+static std::atomic<uint16_t> audioVolume{0};
+static std::atomic<uint8_t> audioVolumeUpCoef{1};
+static std::atomic<uint8_t> audioVolumeDownCoef{1};
+static const uint16_t volumeLevels[] = {
 		0,      // 0
 		100,
 		200,
@@ -122,9 +137,9 @@ static uint16_t volumeLevels[] = {
 };
 
 // --- Programmable Noise Levels & Step Control ---
-static uint8_t audioNoiseStep = 0;
-static uint8_t audioPopcornStep = 0;
-static uint16_t noiseLevels[] = {
+static std::atomic<uint8_t> audioNoiseStep{0};
+static std::atomic<uint8_t> audioPopcornStep{0};
+static const uint16_t noiseLevels[] = {
 		0,      // 0
 		40,
 		80,
@@ -166,9 +181,10 @@ struct HighPass4thOrder {
 
 static HighPass4thOrder noiseFilter;
 
-static uint32_t audioPttDelayMillis = 0;
-void (*pttEnable)(void) = NULL;
-void (*pttDisable)(void) = NULL;
+using AudioCallback = void (*)(void);
+static std::atomic<uint32_t> audioPttDelayMillis{0};
+static std::atomic<AudioCallback> pttEnable{nullptr};
+static std::atomic<AudioCallback> pttDisable{nullptr};
 
 static uint32_t dmaBufferSize;
 
@@ -177,13 +193,13 @@ static TaskHandle_t audioPumpHandle = NULL;
 
 void audioStopPlaying(void)
 {
-	stopPlayer = true;
+	stopPlayer.store(true, std::memory_order_release);
 }
 
 
 bool audioIsPlaying(void)
 {
-	return (PLAYER_IDLE != playerState);
+	return (PLAYER_IDLE != playerState.load(std::memory_order_acquire));
 }
 
 
@@ -191,14 +207,14 @@ void audioSetVolumeStep(uint8_t newVolumeStep)
 {
 	if (newVolumeStep < (sizeof(volumeLevels) / sizeof(volumeLevels[0])))
 	{
-		audioVolumeStep = newVolumeStep;
+		audioVolumeStep.store(newVolumeStep, std::memory_order_relaxed);
 	}
 }
 
 
 uint8_t audioGetVolumeStep(void)
 {
-	return(audioVolumeStep);
+	return audioVolumeStep.load(std::memory_order_relaxed);
 }
 
 
@@ -206,66 +222,66 @@ void audioSetNoiseStep(uint8_t newNoiseStep)
 {
 	if (newNoiseStep < (sizeof(noiseLevels) / sizeof(noiseLevels[0])))
 	{
-		audioNoiseStep = newNoiseStep;
+		audioNoiseStep.store(newNoiseStep, std::memory_order_relaxed);
 	}
 }
 
 
 uint8_t audioGetNoiseStep(void)
 {
-	return(audioNoiseStep);
+	return audioNoiseStep.load(std::memory_order_relaxed);
 }
 
 
 void audioSetPopcornStep(uint8_t newPopcornStep)
 {
-	if(newPopcornStep <= 10)
+	if (newPopcornStep < (sizeof(noiseLevels) / sizeof(noiseLevels[0])))
 	{
-		audioPopcornStep = newPopcornStep;
+		audioPopcornStep.store(newPopcornStep, std::memory_order_relaxed);
 	}
 }
 
 
 uint8_t audioGetPopcornStep(void)
 {
-	return(audioPopcornStep);
+	return audioPopcornStep.load(std::memory_order_relaxed);
 }
 
 
 void audioSetVolumeUpCoef(uint8_t value)
 {
-	audioVolumeUpCoef = (value == 0) ? 1 : value;
+	audioVolumeUpCoef.store((value == 0) ? 1 : value, std::memory_order_relaxed);
 }
 
 
 uint8_t audioGetVolumeUpCoef(void)
 {
-	return(audioVolumeUpCoef);
+	return audioVolumeUpCoef.load(std::memory_order_relaxed);
 }
 
 
 void audioSetVolumeDownCoef(uint8_t value)
 {
-	audioVolumeDownCoef = (value == 0) ? 1 : value;
+	audioVolumeDownCoef.store((value == 0) ? 1 : value, std::memory_order_relaxed);
 }
 
 
 uint8_t audioGetVolumeDownCoef(void)
 {
-	return(audioVolumeDownCoef);
+	return audioVolumeDownCoef.load(std::memory_order_relaxed);
 }
 
 
 void audioMute(void)
 {
-	unmute = false;
+	unmute.store(false, std::memory_order_relaxed);
 }
 
 
 void audioUnmute(void)
 {
-	unmute = true;
-	if (i2sEnabled)
+	unmute.store(true, std::memory_order_relaxed);
+	if (i2sEnabled.load(std::memory_order_acquire))
 	{
 		gpio_set_level(I2S_SD, 1);
 	}
@@ -274,29 +290,29 @@ void audioUnmute(void)
 
 void audioSetPttDelay(uint32_t milliseconds)
 {
-	audioPttDelayMillis = milliseconds;
+	audioPttDelayMillis.store(milliseconds, std::memory_order_relaxed);
 }
 
 uint32_t audioGetPttDelay(void)
 {
-	return audioPttDelayMillis;
+	return audioPttDelayMillis.load(std::memory_order_relaxed);
 }
 
 void audioSetPttEnableCallback(void (*callback)(void))
 {
-	pttEnable = callback;
+	pttEnable.store(callback, std::memory_order_release);
 }
 
 void audioSetPttDisableCallback(void (*callback)(void))
 {
-	pttDisable = callback;
+	pttDisable.store(callback, std::memory_order_release);
 }
 
 
 
 bool audioIsMuted(void)
 {
-	return( (unmute == false) && (0 == audioVolume) );
+	return (!unmute.load(std::memory_order_relaxed) && (0 == audioVolume.load(std::memory_order_relaxed)));
 }
 
 
@@ -330,24 +346,29 @@ BaseType_t audioQueuePop(WavSound* wavSound)
 void audioProcessVolume(void)
 {
 	uint16_t deltaVolume;
-	uint16_t volumeTarget;
-	uint8_t upCoef = (audioVolumeUpCoef == 0) ? 1 : audioVolumeUpCoef;
-	uint8_t downCoef = (audioVolumeDownCoef == 0) ? 1 : audioVolumeDownCoef;
-	volumeTarget = volumeLevels[audioVolumeStep] * unmute;
+	uint16_t curVolume = audioVolume.load(std::memory_order_relaxed);
+	uint8_t step = audioVolumeStep.load(std::memory_order_relaxed);
+	uint8_t upCoef = audioVolumeUpCoef.load(std::memory_order_relaxed);
+	uint8_t downCoef = audioVolumeDownCoef.load(std::memory_order_relaxed);
+	if (upCoef == 0) upCoef = 1;
+	if (downCoef == 0) downCoef = 1;
+	uint16_t volumeTarget = unmute.load(std::memory_order_relaxed) ? volumeLevels[step] : 0;
 
-	if(audioVolume < volumeTarget)
+	if(curVolume < volumeTarget)
 	{
-		deltaVolume = (volumeTarget - audioVolume);
+		deltaVolume = (volumeTarget - curVolume);
 		if((deltaVolume > 0) && (deltaVolume < upCoef))
 			deltaVolume = upCoef;  // Make sure it goes all the way to min or max
-		audioVolume += deltaVolume / upCoef;
+		curVolume += deltaVolume / upCoef;
+		audioVolume.store(curVolume, std::memory_order_relaxed);
 	}
-	else if(audioVolume > volumeTarget)
+	else if(curVolume > volumeTarget)
 	{
-		deltaVolume = (audioVolume - volumeTarget);
+		deltaVolume = (curVolume - volumeTarget);
 		if((deltaVolume > 0) && (deltaVolume < downCoef))
 			deltaVolume = downCoef;  // Make sure it goes all the way to min or max
-		audioVolume -= deltaVolume / downCoef;
+		curVolume -= deltaVolume / downCoef;
+		audioVolume.store(curVolume, std::memory_order_relaxed);
 	}
 }
 
@@ -358,17 +379,17 @@ static void audioPump(void *args)
 	size_t bytesWritten;
 	i2s_std_clk_config_t clk_cfg;
 	uint32_t outputValue;
-	WavSound wavSound = { nullptr, false };
+	WavSound wavSound;
 	uint32_t oldSampleRate = 0;
 	uint32_t flushCount = 0;
 	unsigned long timeoutStartTime = 0;
 	unsigned long pttStartTime = 0;
 
-	playerState = PLAYER_RESET;
+	playerState.store(PLAYER_RESET, std::memory_order_release);
 
 	while(1)
 	{
-		switch(playerState)
+		switch(playerState.load(std::memory_order_relaxed))
 		{
 			case PLAYER_IDLE:
 			{
@@ -378,32 +399,30 @@ static void audioPump(void *args)
 				{
 					// Queue not empty
 					pttStartTime = millis();
-					if(NULL != pttEnable)
+					AudioCallback enableCb = pttEnable.load(std::memory_order_acquire);
+					if(nullptr != enableCb)
 					{
-						pttEnable();
+						enableCb();
 					}
-					playerState = PLAYER_PTT_DELAY;
+					playerState.store(PLAYER_PTT_DELAY, std::memory_order_release);
 				}
 				break;
 			}
 
 			case PLAYER_PTT_DELAY:
-				if(stopPlayer)
+				if(stopPlayer.load(std::memory_order_acquire))
 				{
-					stopPlayer = false;
+					stopPlayer.store(false, std::memory_order_release);
 					WavSound discarded;
 					while(xQueueReceive(wavSoundQueue, &discarded, 0) == pdTRUE)
 					{
-						if(nullptr != discarded.wav)
-						{
-							discarded.wav->close();
-						}
+						releaseWavSound(discarded);
 					}
-					playerState = PLAYER_RESET;
+					playerState.store(PLAYER_RESET, std::memory_order_release);
 				}
-				else if((millis() - pttStartTime) >= audioPttDelayMillis)
+				else if((millis() - pttStartTime) >= audioPttDelayMillis.load(std::memory_order_relaxed))
 				{
-					playerState = PLAYER_INIT;
+					playerState.store(PLAYER_INIT, std::memory_order_release);
 				}
 				else
 				{
@@ -412,26 +431,23 @@ static void audioPump(void *args)
 				break;
 
 			case PLAYER_INIT:
-				if(stopPlayer)
+				if(stopPlayer.load(std::memory_order_acquire))
 				{
-					stopPlayer = false;
+					stopPlayer.store(false, std::memory_order_release);
 					WavSound discarded;
 					while(xQueueReceive(wavSoundQueue, &discarded, 0) == pdTRUE)
 					{
-						if(nullptr != discarded.wav)
-						{
-							discarded.wav->close();
-						}
+						releaseWavSound(discarded);
 					}
-					playerState = (oldSampleRate != 0) ? PLAYER_FLUSH : PLAYER_RESET;
+					playerState.store((oldSampleRate != 0) ? PLAYER_FLUSH : PLAYER_RESET, std::memory_order_release);
 				}
 				else if(audioQueuePop(&wavSound))  // Should only get here when there is something in the queue, so portMAX_DELAY is fine
 				{
 					if(nullptr == wavSound.wav)
 					{
-						playerState = (!audioQueueEmpty() && wavSound.seamlessPlay)
+						playerState.store((!audioQueueEmpty() && wavSound.seamlessPlay)
 							? PLAYER_INIT
-							: ((oldSampleRate != 0) ? PLAYER_FLUSH : PLAYER_RESET);
+							: ((oldSampleRate != 0) ? PLAYER_FLUSH : PLAYER_RESET), std::memory_order_release);
 						break;
 					}
 setTestPoint(TP3);
@@ -440,19 +456,18 @@ clrTestPoint(TP3);
 					uint32_t sampleRate = wavSound.wav->getSampleRate();
 					if(0 == sampleRate)
 					{
-						wavSound.wav->close();
-						wavSound.wav = nullptr;
-						playerState = (!audioQueueEmpty() && wavSound.seamlessPlay)
+						releaseWavSound(wavSound);
+						playerState.store((!audioQueueEmpty() && wavSound.seamlessPlay)
 							? PLAYER_INIT
-							: ((oldSampleRate != 0) ? PLAYER_FLUSH : PLAYER_RESET);
+							: ((oldSampleRate != 0) ? PLAYER_FLUSH : PLAYER_RESET), std::memory_order_release);
 					}
-					else if(sampleRate == oldSampleRate && i2sEnabled)
+					else if(sampleRate == oldSampleRate && i2sEnabled.load(std::memory_order_acquire))
 					{
-						playerState = PLAYER_PLAY;
+						playerState.store(PLAYER_PLAY, std::memory_order_release);
 					}
 					else
 					{
-						playerState = PLAYER_RECONFIGURE;
+						playerState.store(PLAYER_RECONFIGURE, std::memory_order_release);
 					}
 				}
 				break;
@@ -463,19 +478,15 @@ clrTestPoint(TP3);
 				i2s_channel_reconfig_std_clock(i2s_tx_handle, &clk_cfg);  // Reset sample rate
 				audioEnableOutput();
 				oldSampleRate = wavSound.wav->getSampleRate();
-				playerState = PLAYER_PLAY;
+				playerState.store(PLAYER_PLAY, std::memory_order_release);
 				break;
 
 			case PLAYER_PLAY:
-				if(stopPlayer)
+				if(stopPlayer.load(std::memory_order_acquire))
 				{
-					stopPlayer = false;
-					if(nullptr != wavSound.wav)
-					{
-						wavSound.wav->close();
-						wavSound.wav = nullptr;
-					}
-					playerState = PLAYER_FLUSH;
+					stopPlayer.store(false, std::memory_order_release);
+					releaseWavSound(wavSound);
+					playerState.store(PLAYER_FLUSH, std::memory_order_release);
 				}
 				else if(wavSound.wav->available() >= 2)
 				{
@@ -491,11 +502,13 @@ clrTestPoint(TP3);
 
 					// --- Noise Generation & Pre-Volume Mix ---
 					int32_t mixedValue = sampleValue;
-					if((audioNoiseStep > 0) || (audioPopcornStep > 0))
+					uint8_t noiseStep = audioNoiseStep.load(std::memory_order_relaxed);
+					uint8_t popcornStep = audioPopcornStep.load(std::memory_order_relaxed);
+					if((noiseStep > 0) || (popcornStep > 0))
 					{
 						// Raw white noise scaled by audioNoiseStep level
 						float rawNoise = (float)((rand() % 65536) - 32768) * 0.2f;
-						float scaledWhiteNoise = rawNoise * (noiseLevels[audioNoiseStep] / (float)volumeLevels[VOL_STEP_NOM]);
+						float scaledWhiteNoise = rawNoise * (noiseLevels[noiseStep] / (float)volumeLevels[VOL_STEP_NOM]);
 
 						// RTS (Random Telegraph Signal) Noise Generation scaled by audioPopcornStep level
 						static float rtsState = 1.0f;
@@ -509,7 +522,7 @@ clrTestPoint(TP3);
 							rtsState = -rtsState; // Discrete state toggle (+1.0 / -1.0)
 						}
 
-						float scaledRtsNoise = (rtsState * 32768.0f) * (noiseLevels[audioPopcornStep] / (float)volumeLevels[VOL_STEP_NOM]);
+						float scaledRtsNoise = (rtsState * 32768.0f) * (noiseLevels[popcornStep] / (float)volumeLevels[VOL_STEP_NOM]);
 
 						// Add scaled noise sources together and pass through High-Pass Filter
 						float filteredNoise = noiseFilter.process(scaledWhiteNoise + scaledRtsNoise);
@@ -518,7 +531,8 @@ clrTestPoint(TP3);
 					}
 
 					// Apply main audio volume calculation on the mixed sample (64-bit to prevent signed overflow)
-					int64_t adjustedValue = (static_cast<int64_t>(mixedValue) * audioVolume) / volumeLevels[VOL_STEP_NOM];
+					uint16_t curVolume = audioVolume.load(std::memory_order_relaxed);
+					int64_t adjustedValue = (static_cast<int64_t>(mixedValue) * curVolume) / volumeLevels[VOL_STEP_NOM];
 					if(adjustedValue > 32767)
 						sampleValue = 32767;
 					else if(adjustedValue < -32768)
@@ -535,17 +549,16 @@ clrTestPoint(TP0);
 				else
 				{
 					// Sound done, no samples available
-					wavSound.wav->close();
-					wavSound.wav = nullptr;
+					releaseWavSound(wavSound);
 					if(!audioQueueEmpty() && wavSound.seamlessPlay)
 					{
 						// Queue not empty and seamless playing, so grab next
-						playerState = PLAYER_INIT;
+						playerState.store(PLAYER_INIT, std::memory_order_release);
 					}
 					else
 					{
 						// Otherwise, flush
-						playerState = PLAYER_FLUSH;
+						playerState.store(PLAYER_FLUSH, std::memory_order_release);
 					}
 				}
 				break;
@@ -554,49 +567,49 @@ clrTestPoint(TP0);
 				flushCount = 0;
 				#pragma GCC diagnostic push
 				#pragma GCC diagnostic ignored "-Wimplicit-fallthrough"
-				playerState = PLAYER_FLUSHING;
+				playerState.store(PLAYER_FLUSHING, std::memory_order_release);
 				// Intentional fall through so we attempt one flush
 			case PLAYER_FLUSHING:
 				#pragma GCC diagnostic pop
 				outputValue = 0;
-				while(i2sEnabled && flushCount < dmaBufferSize)
+				while(i2sEnabled.load(std::memory_order_acquire) && flushCount < dmaBufferSize)
 				{
 					i2s_channel_write(i2s_tx_handle, &outputValue, sizeof(outputValue), &bytesWritten, portMAX_DELAY);
 					flushCount += sizeof(outputValue);
 				}
-				playerState = PLAYER_RESET;
+				playerState.store(PLAYER_RESET, std::memory_order_release);
 				break;
 			
 			case PLAYER_RESET:
-				if(NULL != pttDisable)
+			{
+				AudioCallback disableCb = pttDisable.load(std::memory_order_acquire);
+				if(nullptr != disableCb)
 				{
-					pttDisable();
+					disableCb();
 				}
 				audioDisableOutput();
 				oldSampleRate = 0;
-				stopPlayer = false;
-				playerState = PLAYER_IDLE;
+				stopPlayer.store(false, std::memory_order_release);
+				playerState.store(PLAYER_IDLE, std::memory_order_release);
 				break;
+			}
 			
 			default:
-				playerState = PLAYER_RESET;
+				playerState.store(PLAYER_RESET, std::memory_order_release);
 				break;
 		}
 
-		if(killPlayer)
+		if(killPlayer.load(std::memory_order_acquire))
 		{
-			if(NULL != wavSound.wav)
+			releaseWavSound(wavSound);
+			AudioCallback disableCb = pttDisable.load(std::memory_order_acquire);
+			if(nullptr != disableCb)
 			{
-				wavSound.wav->close();
-				wavSound.wav = nullptr;
-			}
-			if(NULL != pttDisable)
-			{
-				pttDisable();
+				disableCb();
 			}
 			audioDisableOutput();
-			playerState = PLAYER_IDLE;
-			killPlayer = false;
+			playerState.store(PLAYER_IDLE, std::memory_order_release);
+			killPlayer.store(false, std::memory_order_release);
 			break;  // Escape the while loop
 		}
 		
@@ -649,7 +662,7 @@ void audioInit(void)
 	};
 
 	i2s_channel_init_std_mode(i2s_tx_handle, &std_cfg);
-	i2sEnabled = false;
+	i2sEnabled.store(false, std::memory_order_release);
 
 	i2s_chan_info_t chan_info;
 	i2s_channel_get_info(i2s_tx_handle, &chan_info);
@@ -657,8 +670,8 @@ void audioInit(void)
 	Serial.print("DMA buffer size: ");
 	Serial.println(dmaBufferSize);
 
-	stopPlayer = false;
-	killPlayer = false;
+	stopPlayer.store(false, std::memory_order_release);
+	killPlayer.store(false, std::memory_order_release);
 	xTaskCreate(audioPump, "audioPump", 8192, NULL, AUDIO_TASK_PRIORITY, &audioPumpHandle);
 }
 
@@ -668,27 +681,25 @@ void audioTerminate(void)
 	gpio_set_level(I2S_SD, 0);	// Disable amplifier
 	if(NULL != audioPumpHandle)
 	{
-		killPlayer = true;
-		while(killPlayer)
+		killPlayer.store(true, std::memory_order_release);
+		while(killPlayer.load(std::memory_order_acquire))
 		{
 			esp_task_wdt_reset();
 			vTaskDelay(pdMS_TO_TICKS(10));  // Wait for the task to terminate
 		}
 		audioPumpHandle = NULL;
 	}
-	if(NULL != pttDisable)
+	AudioCallback disableCb = pttDisable.load(std::memory_order_acquire);
+	if(nullptr != disableCb)
 	{
-		pttDisable();
+		disableCb();
 	}
 	if(NULL != wavSoundQueue)
 	{
 		WavSound queuedSound;
 		while(xQueueReceive(wavSoundQueue, &queuedSound, 0) == pdTRUE)
 		{
-			if(nullptr != queuedSound.wav)
-			{
-				queuedSound.wav->close();
-			}
+			releaseWavSound(queuedSound);
 		}
 		vQueueDelete(wavSoundQueue);  // Delete the queue
 		wavSoundQueue = NULL;

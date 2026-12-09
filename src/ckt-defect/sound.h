@@ -29,9 +29,9 @@ LICENSE:
 class Sound
 {
 	protected:
-		size_t dataSize;
-		size_t byteCount;
-		uint32_t sampleRate;
+		size_t dataSize = 0;
+		size_t byteCount = 0;
+		uint32_t sampleRate = 0;
 		std::string soundName;
 
 	public:
@@ -47,11 +47,10 @@ class Sound
 class SdSound : public Sound
 {
 	std::string fileName;
-	size_t dataOffset;
-	DWORD startCluster;
+	size_t dataOffset = 0;
+	DWORD startCluster = 0;
 	size_t fileBufferLength = 0;  // might be less than actual buffer size
 	size_t fileBufferPosition = 0;
-	int16_t sampleValue = 0;
 	bool isOpen = false;
 
 	public:
@@ -66,9 +65,7 @@ class SdSound : public Sound
 
 class MemSound : public Sound
 {
-	const uint8_t *dataPtr;
-	uint8_t soundNum;
-	int16_t sampleValue;
+	const uint8_t *dataPtr = nullptr;
 
 	public:
 		MemSound(const std::string& name, const uint8_t *sound, size_t numBytes, uint16_t sr);
@@ -80,9 +77,8 @@ class MemSound : public Sound
 
 class ToneSound : public Sound
 {
-	int16_t sampleValue;
-	bool invert;
-	uint8_t attenuation;
+	bool invert = false;
+	uint8_t attenuation = 0;
 
 	public:
 		ToneSound(size_t samples, uint16_t sr, uint8_t attenuation);
@@ -94,8 +90,6 @@ class ToneSound : public Sound
 
 class SilenceSound : public Sound
 {
-	int16_t sampleValue;
-
 	public:
 		SilenceSound(size_t samples, uint16_t sr);
 		~SilenceSound();

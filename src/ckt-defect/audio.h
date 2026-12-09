@@ -24,8 +24,9 @@ LICENSE:
 #include "sound.h"
 
 struct WavSound {
-	Sound *wav;
-	bool seamlessPlay;
+	Sound *wav = nullptr;
+	bool seamlessPlay = false;
+	bool owned = false;  // true if consumer owns wav and must delete it after close()
 };
 
 void audioStopPlaying(void);

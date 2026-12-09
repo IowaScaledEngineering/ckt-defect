@@ -22,7 +22,7 @@ LICENSE:
 #include <cstring>
 #include "sound.h"
 
-int16_t sineWave[8] = {0, 12539, 23170, 30273, 32767, 30273, 23170, 12539};
+static const int16_t sineWave[8] = {0, 12539, 23170, 30273, 32767, 30273, 23170, 12539};
 
 Sound::~Sound()
 {
@@ -97,7 +97,6 @@ SdSound::SdSound(const std::string& fname, size_t numBytes, size_t offset, uint1
 	byteCount = 0;
 	fileBufferLength = 0;
 	fileBufferPosition = 0;
-	sampleValue = 0;
 	isOpen = false;
 }
 
@@ -210,10 +209,11 @@ int16_t SdSound::getNextSample(void)
 	if (fileBufferAvailable() >= 2)
 	{
 		// We have at least 2 bytes in the local buffer
-		sampleValue = *((int16_t *)(sharedFileBuffer + fileBufferPosition));
+		int16_t sample = 0;
+		std::memcpy(&sample, sharedFileBuffer + fileBufferPosition, sizeof(sample));
 		fileBufferPosition += 2;
 		byteCount += 2;
-		return sampleValue;
+		return sample;
 	}
 	else
 	{
@@ -244,6 +244,7 @@ MemSound::MemSound(const std::string& name, const uint8_t *sound, size_t numByte
 	dataPtr = sound;
 	dataSize = numBytes & ~static_cast<size_t>(1);
 	sampleRate = sr;
+	byteCount = 0;
 }
 MemSound::~MemSound()
 {
@@ -257,11 +258,12 @@ void MemSound::open(void)
 }
 int16_t MemSound::getNextSample(void)
 {
-	if(available() >= 2)
+	if(dataPtr != nullptr && available() >= 2)
 	{
-		sampleValue = *((int16_t *)(dataPtr+byteCount));
+		int16_t sample = 0;
+		std::memcpy(&sample, dataPtr + byteCount, sizeof(sample));
 		byteCount += 2;
-		return sampleValue;
+		return sample;
 	}
 	else
 	{
@@ -283,7 +285,9 @@ ToneSound::ToneSound(size_t samples, uint16_t sr, uint8_t a)
 	soundName = "tone";
 	dataSize = samples * 2;
 	sampleRate = sr;
-	attenuation = a;
+	byteCount = 0;
+	invert = false;
+	attenuation = (a > 15) ? 15 : a;
 }
 ToneSound::~ToneSound()
 {
@@ -298,11 +302,11 @@ int16_t ToneSound::getNextSample(void)
 {
 	if(available() >= 2)
 	{
-		sampleValue = ((invert ? -1 : 1) * sineWave[(byteCount/2) % 8]) >> attenuation;
+		int16_t sample = static_cast<int16_t>(((invert ? -1 : 1) * sineWave[(byteCount/2) % 8]) >> attenuation);
 		if(7 == ((byteCount/2) % 8))
 			invert = !invert;
 		byteCount += 2;
-		return sampleValue;
+		return sample;
 	}
 	else
 	{
@@ -311,8 +315,7 @@ int16_t ToneSound::getNextSample(void)
 }
 void ToneSound::close(void)
 {
-	delete this;  // Danger, danger, danger!
-	return;
+	// Ownership is managed explicitly via WavSound::owned
 }
 
 
@@ -322,9 +325,10 @@ void ToneSound::close(void)
 
 SilenceSound::SilenceSound(size_t samples, uint16_t sr)
 {
-	soundName = "tone";
+	soundName = "silence";
 	dataSize = samples * 2;
 	sampleRate = sr;
+	byteCount = 0;
 }
 SilenceSound::~SilenceSound()
 {
@@ -344,6 +348,5 @@ int16_t SilenceSound::getNextSample(void)
 }
 void SilenceSound::close(void)
 {
-	delete this;  // Danger, danger, danger!
-	return;
+	// Ownership is managed explicitly via WavSound::owned
 }

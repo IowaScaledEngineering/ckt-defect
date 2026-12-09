@@ -80,7 +80,7 @@ static void parseTask(void *args)
 {
 	uint32_t count = 1;
 	parserState = PARSER_IDLE;
-	WavSound wavSound = { nullptr, true };
+	WavSound wavSound = { nullptr, true, false };
 
 	ParserObject* obj = nullptr;
 
@@ -155,7 +155,7 @@ static void parseTask(void *args)
 						}
 
 						wavSound.wav = nullptr;
-						bool heapAllocated = false;
+						wavSound.owned = false;
 
 						if(lookup_token.starts_with("#tone"))
 						{
@@ -209,7 +209,7 @@ static void parseTask(void *args)
 							if(decisecs > 0)
 							{
 								wavSound.wav = new ToneSound(1600 * decisecs, 16000, attenuation);
-								heapAllocated = true;
+								wavSound.owned = true;
 							}
 						}
 						else if(lookup_token.starts_with("#pause"))
@@ -237,7 +237,7 @@ static void parseTask(void *args)
 							if(decisecs > 0)
 							{
 								wavSound.wav = new SilenceSound(1600 * decisecs, 16000);
-								heapAllocated = true;
+								wavSound.owned = true;
 							}
 						}
 						else if(lookup_token.starts_with("#count"))
@@ -273,7 +273,7 @@ setTestPoint(TP1);
 								}
 							}
 clrTestPoint(TP1);
-							if(!pushed && heapAllocated)
+							if(!pushed && wavSound.owned)
 							{
 								delete wavSound.wav;
 							}
