@@ -382,8 +382,8 @@ MenuEvent MenuNumberDial::update()
 	disp->gotoxy(16, 3);
 	disp->print("CNCL");
 
-	// Format directly into a stack buffer with leading-space padding and optional units
-	char valBuf[21];
+	// Format directly into a stack buffer with leading-space padding and optional units (18 cols from x=2)
+	char valBuf[19];
 	if(!units.empty())
 	{
 		snprintf(valBuf, sizeof(valBuf), "%*ld %s", maxDigits, static_cast<long>(currentVal), units.c_str());
@@ -592,7 +592,7 @@ MenuEvent MenuOptionSelector::update()
 					}
 					break;
 				case 2:
-					if(currentVal < options.size() - 1)
+					if(!options.empty() && currentVal + 1 < options.size())
 						currentVal++;
 					handleButtonPress(2);
 					if(realTime)
@@ -712,6 +712,12 @@ MenuEvent MenuPercentageBar::update()
 	disp->gotoxy(0, 2);
 	disp->print(rowBuf);
 
+	auto percentToRaw = [this](uint32_t pct) -> uint32_t {
+		return std::min<uint32_t>(
+			static_cast<uint32_t>(((static_cast<uint64_t>(pct) * maxVal) + 50U) / 100U),
+			maxVal);
+	};
+
 	DisplayEvent ev;
 	if(getMenuInputEvent(&ev))
 	{
@@ -726,7 +732,7 @@ MenuEvent MenuPercentageBar::update()
 					handleButtonPress(1);
 					if(realTime)
 					{
-						setValue((uint32_t)(((uint64_t)currentVal * maxVal) / 100));
+						setValue(percentToRaw(static_cast<uint32_t>(currentVal)));
 					}
 					break;
 
@@ -737,12 +743,12 @@ MenuEvent MenuPercentageBar::update()
 					handleButtonPress(2);
 					if(realTime)
 					{
-						setValue((uint32_t)(((uint64_t)currentVal * maxVal) / 100));
+						setValue(percentToRaw(static_cast<uint32_t>(currentVal)));
 					}
 					break;
 
 				case 3:
-					applyChange((uint32_t)(((uint64_t)percentage * maxVal) / 100));
+					applyChange(percentToRaw(percentage));
 					return MenuEvent::BACK;
 
 				case 4:

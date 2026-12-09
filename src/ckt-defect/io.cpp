@@ -88,11 +88,13 @@ void ioInit(void)
 	io_conf.pin_bit_mask = (1ULL << TRKB);
 	gpio_config(&io_conf);
 
-	// AUX: output with input buffer enabled
+	// AUX: output with input buffer enabled (initialize low so relay starts de-energized)
+	gpio_set_level(AUX, 0);
 	io_conf.pin_bit_mask = (1ULL << AUX);
 	io_conf.mode = GPIO_MODE_INPUT_OUTPUT;
 	io_conf.pull_up_en = GPIO_PULLUP_DISABLE;
 	gpio_config(&io_conf);
+	gpio_set_level(AUX, 0);
 
 	// TPn: output
 	io_conf.mode = GPIO_MODE_OUTPUT;

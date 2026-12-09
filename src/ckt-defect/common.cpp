@@ -120,12 +120,12 @@ void toLowercase(std::string& str)
 
 std::string centerString(const std::string& text, int width)
 {
-	if (text.length() >= width)
+	if (width <= 0 || text.length() >= static_cast<size_t>(width))
 	{
-		return text; // Return original text if it's already wider than the frame
+		return text; // Return original text if width is invalid or text is already wider than the frame
 	}
 
-	size_t total_padding = width - text.length();
+	size_t total_padding = static_cast<size_t>(width) - text.length();
 	size_t left_padding = total_padding / 2;
 	size_t right_padding = total_padding - left_padding;
 
@@ -138,8 +138,8 @@ std::string intToString(int32_t intVal, uint32_t integerDigits, uint32_t fractio
 	// Track if the original value was negative
 	bool isNegative = (intVal < 0);
 	
-	// Convert to absolute value for string processing
-	uint32_t absVal = isNegative ? static_cast<uint32_t>(-intVal) : static_cast<uint32_t>(intVal);
+	// Convert to absolute value in unsigned arithmetic (safe for INT32_MIN)
+	uint32_t absVal = isNegative ? (0u - static_cast<uint32_t>(intVal)) : static_cast<uint32_t>(intVal);
 
 	// Convert the raw absolute integer to its base string representation
 	std::string numStr = std::to_string(absVal);

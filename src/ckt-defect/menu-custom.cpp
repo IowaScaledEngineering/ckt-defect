@@ -861,7 +861,7 @@ MenuEvent MenuVocabSelect::update()
 					break;
 
 				case 2: // DOWN
-					if (currentVal < options.size() - 1)
+					if (!options.empty() && currentVal + 1 < options.size())
 						currentVal++;
 					handleButtonPress(2);
 					break;

@@ -316,7 +316,7 @@ static float computeClampedSpeed(const DetectorConfiguration& cfg, unsigned long
 	{
 		return 0.0f;
 	}
-	double rawSpeed = (cfg.speedScale / 10.0) * SPEED_COEF / static_cast<double>(deltaMicros);
+	double rawSpeed = (cfg.speedScale / 10.0) * speedCoef(cfg.speedUnitsMph) / static_cast<double>(deltaMicros);
 	if (!std::isfinite(rawSpeed) || rawSpeed < 0.0)
 	{
 		return 0.0f;
@@ -364,7 +364,7 @@ static void processAxleTimeout(uint32_t trackIdx, const DetectorConfiguration& c
 	}
 
 	unsigned long durationMicros = axleGetLatestAxleTime(trackIdx) - axleGetFirstAxleTime(trackIdx);
-	trackData.lengthFloat = static_cast<float>(avgSpeed * LENGTH_COEF * static_cast<double>(durationMicros));
+	trackData.lengthFloat = static_cast<float>(avgSpeed * lengthCoef(cfg.speedUnitsMph) * static_cast<double>(durationMicros));
 	trackData.length = static_cast<uint32_t>(trackData.lengthFloat + 0.5f);
 
 	// Print some data if leaving timeout state (-> reset)
@@ -445,7 +445,7 @@ static void processTrackStateMachines(
 	}
 }
 
-static void processSerialCommands(DetectorConfiguration& cfg)
+static void processSerialCommands(DetectorConfiguration& cfg, DisplayLcd* lcd)
 {
 	if (Serial.available() <= 0)
 		return;
@@ -470,8 +470,11 @@ static void processSerialCommands(DetectorConfiguration& cfg)
 			}
 			break;
 		case '~':
-			Serial.print("Clearing preferences...");
+			Serial.println("Clearing preferences and restarting...");
 			resetConfiguration();
+			loadConfiguration(&cfg);
+			saveConfiguration(&cfg);
+			restartWithDelay(2000, lcd);
 			break;
 	}
 }
@@ -747,7 +750,7 @@ clrTestPoint(TP2);
 		}
 		
 		processTrackStateMachines(cfg, data, irStateMachines, axleStateMachines, detectorStateMachines);
-		processSerialCommands(cfg);
+		processSerialCommands(cfg, lcd);
 		processSdCardDetect(lcd, sdCardInserted, sdDetectTime);
 
 		vTaskDelay(1);

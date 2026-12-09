@@ -10,213 +10,111 @@
 #include "temperature.h"
 
 namespace {
-// File-scoped menu references restricted to this translation unit
-std::shared_ptr<Menu> menuHotJournalRate;
-std::shared_ptr<Menu> menuHotWheelRate;
-std::shared_ptr<Menu> menuHighImpactWheelRate;
-std::shared_ptr<Menu> menuDraggingEquipmentRate;
-std::shared_ptr<Menu> menuHighLoadRate;
-std::shared_ptr<Menu> menuWideLoadRate;
-std::shared_ptr<Menu> menuRandomIntegrityRate;
-std::shared_ptr<Menu> menuRandomIntegrity;
-std::shared_ptr<Menu> menuRandomIntegrityEn;
-std::shared_ptr<Menu> menuMinTemperature;
-std::shared_ptr<Menu> menuMaxTemperature;
+// File-scoped non-owning menu references restricted to this translation unit
+std::weak_ptr<Menu> refHotJournalRate;
+std::weak_ptr<Menu> refHotWheelRate;
+std::weak_ptr<Menu> refHighImpactWheelRate;
+std::weak_ptr<Menu> refDraggingEquipmentRate;
+std::weak_ptr<Menu> refHighLoadRate;
+std::weak_ptr<Menu> refWideLoadRate;
+std::weak_ptr<Menu> refRandomIntegrityRate;
+std::weak_ptr<Menu> refRandomIntegrity;
+std::weak_ptr<Menu> refRandomIntegrityEn;
+std::weak_ptr<Menu> refMinTemperature;
+std::weak_ptr<Menu> refMaxTemperature;
 
 // External Config Hiding References
-std::shared_ptr<Menu> menuDefects;
-std::shared_ptr<Menu> menuMessages;
-std::shared_ptr<Menu> menuEntranceMessage;
-std::shared_ptr<Menu> menuAlertMessage;
-std::shared_ptr<Menu> menuExitMessage;
-std::shared_ptr<Menu> menuTalkDefectOnly;
-std::shared_ptr<Menu> menuOrdinalType;
-std::shared_ptr<Menu> menuMaxDefects;
-std::shared_ptr<Menu> menuMilepostEn;
-std::shared_ptr<Menu> menuTrackNameEn;
-std::shared_ptr<Menu> menuAxleEn;
-std::shared_ptr<Menu> menuSpeedEn;
-std::shared_ptr<Menu> menuLengthEn;
-std::shared_ptr<Menu> menuDirectionEn;
-std::shared_ptr<Menu> menuRailNameEn;
-std::shared_ptr<Menu> menuTemperatureEn;
+std::weak_ptr<Menu> refDefects;
+std::weak_ptr<Menu> refMessages;
+std::weak_ptr<Menu> refEntranceMessage;
+std::weak_ptr<Menu> refAlertMessage;
+std::weak_ptr<Menu> refExitMessage;
+std::weak_ptr<Menu> refTalkDefectOnly;
+std::weak_ptr<Menu> refOrdinalType;
+std::weak_ptr<Menu> refMaxDefects;
+std::weak_ptr<Menu> refMilepostEn;
+std::weak_ptr<Menu> refTrackNameEn;
+std::weak_ptr<Menu> refAxleEn;
+std::weak_ptr<Menu> refSpeedEn;
+std::weak_ptr<Menu> refLengthEn;
+std::weak_ptr<Menu> refDirectionEn;
+std::weak_ptr<Menu> refRailNameEn;
+std::weak_ptr<Menu> refTemperatureEn;
 
-std::shared_ptr<Menu> menuTrackConfig;
-std::shared_ptr<Menu> menuTrackNameA;
-std::shared_ptr<Menu> menuTrackNameB;
-std::shared_ptr<Menu> menuDirectionName1;
-std::shared_ptr<Menu> menuDirectionName2;
-std::shared_ptr<Menu> menuRailName;
-std::shared_ptr<Menu> menuVocabSelect;
+std::weak_ptr<Menu> refTrackConfig;
+std::weak_ptr<Menu> refTrackNameA;
+std::weak_ptr<Menu> refTrackNameB;
+std::weak_ptr<Menu> refDirectionName1;
+std::weak_ptr<Menu> refDirectionName2;
+std::weak_ptr<Menu> refRailName;
+std::weak_ptr<Menu> refVocabSelect;
+
+void setMenuVisible(const std::weak_ptr<Menu>& wp, bool visible)
+{
+	if (auto menu = wp.lock())
+	{
+		if (visible)
+			menu->unhide();
+		else
+			menu->hide();
+	}
+}
 } // namespace
 
 void updateAllMenuVisibility(const DetectorConfiguration &cfg)
 {
 	// Defect Rate Visibilities
-	if (cfg.defectHotJournalEnable) {
-		if (menuHotJournalRate) menuHotJournalRate->unhide();
-	} else {
-		if (menuHotJournalRate) menuHotJournalRate->hide();
-	}
+	setMenuVisible(refHotJournalRate, cfg.defectHotJournalEnable);
+	setMenuVisible(refHotWheelRate, cfg.defectHotWheelEnable);
+	setMenuVisible(refHighImpactWheelRate, cfg.defectHighImpactWheelEnable);
+	setMenuVisible(refDraggingEquipmentRate, cfg.defectDraggingEquipmentEnable);
+	setMenuVisible(refHighLoadRate, cfg.defectHighLoadEnable);
+	setMenuVisible(refWideLoadRate, cfg.defectWideLoadEnable);
 
-	if (cfg.defectHotWheelEnable) {
-		if (menuHotWheelRate) menuHotWheelRate->unhide();
-	} else {
-		if (menuHotWheelRate) menuHotWheelRate->hide();
-	}
+	setMenuVisible(refRandomIntegrityEn, !cfg.externalIntegrityEnablePresent);
+	setMenuVisible(refRandomIntegrityRate, cfg.defectIntegrityEnable && !cfg.externalIntegrityTrainRatePresent);
 
-	if (cfg.defectHighImpactWheelEnable) {
-		if (menuHighImpactWheelRate) menuHighImpactWheelRate->unhide();
-	} else {
-		if (menuHighImpactWheelRate) menuHighImpactWheelRate->hide();
-	}
+	bool integrityHidden = cfg.externalIntegrityEnablePresent && (cfg.externalIntegrityTrainRatePresent || !cfg.defectIntegrityEnable);
+	setMenuVisible(refRandomIntegrity, !integrityHidden);
 
-	if (cfg.defectDraggingEquipmentEnable) {
-		if (menuDraggingEquipmentRate) menuDraggingEquipmentRate->unhide();
-	} else {
-		if (menuDraggingEquipmentRate) menuDraggingEquipmentRate->hide();
-	}
-
-	if (cfg.defectHighLoadEnable) {
-		if (menuHighLoadRate) menuHighLoadRate->unhide();
-	} else {
-		if (menuHighLoadRate) menuHighLoadRate->hide();
-	}
-
-	if (cfg.defectWideLoadEnable) {
-		if (menuWideLoadRate) menuWideLoadRate->unhide();
-	} else {
-		if (menuWideLoadRate) menuWideLoadRate->hide();
-	}
-
-	if (cfg.externalIntegrityEnablePresent) {
-		if (menuRandomIntegrityEn) menuRandomIntegrityEn->hide();
-	} else {
-		if (menuRandomIntegrityEn) menuRandomIntegrityEn->unhide();
-	}
-
-	if (cfg.defectIntegrityEnable && !cfg.externalIntegrityTrainRatePresent) {
-		if (menuRandomIntegrityRate) menuRandomIntegrityRate->unhide();
-	} else {
-		if (menuRandomIntegrityRate) menuRandomIntegrityRate->hide();
-	}
-
-	if (cfg.externalIntegrityEnablePresent && (cfg.externalIntegrityTrainRatePresent || !cfg.defectIntegrityEnable)) {
-		if (menuRandomIntegrity) menuRandomIntegrity->hide();
-	} else {
-		if (menuRandomIntegrity) menuRandomIntegrity->unhide();
-	}
-
-	if (cfg.externalMaxDefectsPresent) {
-		if (menuMaxDefects) menuMaxDefects->hide();
-	} else {
-		if (menuMaxDefects) menuMaxDefects->unhide();
-	}
+	setMenuVisible(refMaxDefects, !cfg.externalMaxDefectsPresent);
 
 	// Exit Message Sub-Menu: hide when all its children are overridden
-	if (cfg.externalMessagesPresent && cfg.externalMaxDefectsPresent) {
-		if (menuExitMessage) menuExitMessage->hide();
-	} else {
-		if (menuExitMessage) menuExitMessage->unhide();
-	}
+	bool exitHidden = cfg.externalMessagesPresent && cfg.externalMaxDefectsPresent;
+	setMenuVisible(refExitMessage, !exitHidden);
 
 	// Messages Root Menu: hide when all of its children are overridden
-	bool exitHidden = (cfg.externalMessagesPresent && cfg.externalMaxDefectsPresent);
-	bool integrityHidden = (cfg.externalIntegrityEnablePresent && (cfg.externalIntegrityTrainRatePresent || !cfg.defectIntegrityEnable));
-
-	if (cfg.externalMessagesPresent && exitHidden && integrityHidden) {
-		if (menuMessages) menuMessages->hide();
-	} else {
-		if (menuMessages) menuMessages->unhide();
-	}
+	setMenuVisible(refMessages, !(cfg.externalMessagesPresent && exitHidden && integrityHidden));
 
 	// External Message Overrides: Hide message and defect editing menus
-	if (cfg.externalMessagesPresent)
-	{
-		if (menuDefects) menuDefects->hide();
-		if (menuEntranceMessage) menuEntranceMessage->hide();
-		if (menuAlertMessage) menuAlertMessage->hide();
-		if (menuTalkDefectOnly) menuTalkDefectOnly->hide();
-		if (menuOrdinalType) menuOrdinalType->hide();
+	bool showBuiltInMessages = !cfg.externalMessagesPresent;
+	setMenuVisible(refDefects, showBuiltInMessages);
+	setMenuVisible(refEntranceMessage, showBuiltInMessages);
+	setMenuVisible(refAlertMessage, showBuiltInMessages);
+	setMenuVisible(refTalkDefectOnly, showBuiltInMessages);
+	setMenuVisible(refOrdinalType, showBuiltInMessages);
 
-		if (menuMilepostEn) menuMilepostEn->hide();
-		if (menuTrackNameEn) menuTrackNameEn->hide();
-		if (menuAxleEn) menuAxleEn->hide();
-		if (menuSpeedEn) menuSpeedEn->hide();
-		if (menuLengthEn) menuLengthEn->hide();
-		if (menuDirectionEn) menuDirectionEn->hide();
-		if (menuRailNameEn) menuRailNameEn->hide();
-		if (menuTemperatureEn) menuTemperatureEn->hide();
-	}
-	else
-	{
-		if (menuDefects) menuDefects->unhide();
-		if (menuEntranceMessage) menuEntranceMessage->unhide();
-		if (menuAlertMessage) menuAlertMessage->unhide();
-		if (menuTalkDefectOnly) menuTalkDefectOnly->unhide();
-		if (menuOrdinalType) menuOrdinalType->unhide();
-
-		if (menuMilepostEn) menuMilepostEn->unhide();
-		if (menuTrackNameEn) menuTrackNameEn->unhide();
-		if (menuAxleEn) menuAxleEn->unhide();
-		if (menuSpeedEn) menuSpeedEn->unhide();
-		if (menuLengthEn) menuLengthEn->unhide();
-		if (menuDirectionEn) menuDirectionEn->unhide();
-		if (menuRailNameEn) menuRailNameEn->unhide();
-		if (menuTemperatureEn) menuTemperatureEn->unhide();
-	}
+	setMenuVisible(refMilepostEn, showBuiltInMessages);
+	setMenuVisible(refTrackNameEn, showBuiltInMessages);
+	setMenuVisible(refAxleEn, showBuiltInMessages);
+	setMenuVisible(refSpeedEn, showBuiltInMessages);
+	setMenuVisible(refLengthEn, showBuiltInMessages);
+	setMenuVisible(refDirectionEn, showBuiltInMessages);
+	setMenuVisible(refRailNameEn, showBuiltInMessages);
+	setMenuVisible(refTemperatureEn, showBuiltInMessages);
 
 	// Hardware Names Overrides
-	if (cfg.externalTrackNamePresent[0] && cfg.externalTrackNamePresent[1]) {
-		if (menuTrackConfig) menuTrackConfig->hide();
-	} else {
-		if (menuTrackConfig) menuTrackConfig->unhide();
-	}
-
-	if (cfg.externalTrackNamePresent[0]) {
-		if (menuTrackNameA) menuTrackNameA->hide();
-	} else {
-		if (menuTrackNameA) menuTrackNameA->unhide();
-	}
-
-	if (cfg.externalTrackNamePresent[1]) {
-		if (menuTrackNameB) menuTrackNameB->hide();
-	} else {
-		if (menuTrackNameB) menuTrackNameB->unhide();
-	}
-
-	if (cfg.externalDirection1NamePresent) {
-		if (menuDirectionName1) menuDirectionName1->hide();
-	} else {
-		if (menuDirectionName1) menuDirectionName1->unhide();
-	}
-
-	if (cfg.externalDirection2NamePresent) {
-		if (menuDirectionName2) menuDirectionName2->hide();
-	} else {
-		if (menuDirectionName2) menuDirectionName2->unhide();
-	}
-
-	if (cfg.externalRailNamePresent) {
-		if (menuRailName) menuRailName->hide();
-	} else {
-		if (menuRailName) menuRailName->unhide();
-	}
-
-	if (cfg.externalVocabSelectedPresent) {
-		if (menuVocabSelect) menuVocabSelect->hide();
-	} else {
-		if (menuVocabSelect) menuVocabSelect->unhide();
-	}
+	setMenuVisible(refTrackConfig, !(cfg.externalTrackNamePresent[0] && cfg.externalTrackNamePresent[1]));
+	setMenuVisible(refTrackNameA, !cfg.externalTrackNamePresent[0]);
+	setMenuVisible(refTrackNameB, !cfg.externalTrackNamePresent[1]);
+	setMenuVisible(refDirectionName1, !cfg.externalDirection1NamePresent);
+	setMenuVisible(refDirectionName2, !cfg.externalDirection2NamePresent);
+	setMenuVisible(refRailName, !cfg.externalRailNamePresent);
+	setMenuVisible(refVocabSelect, !cfg.externalVocabSelectedPresent);
 
 	// Simulated Temperature Bounds Visibilities
-	if (cfg.temperatureReal) {
-		if (menuMinTemperature) menuMinTemperature->hide();
-		if (menuMaxTemperature) menuMaxTemperature->hide();
-	} else {
-		if (menuMinTemperature) menuMinTemperature->unhide();
-		if (menuMaxTemperature) menuMaxTemperature->unhide();
-	}
+	setMenuVisible(refMinTemperature, !cfg.temperatureReal);
+	setMenuVisible(refMaxTemperature, !cfg.temperatureReal);
 }
 
 std::shared_ptr<Menu> createAppMenu(DetectorConfiguration &cfg, DisplayLcd *lcd, DataBundle* data, MessageBundle &trackMessages, const std::array<DetectorStateMachine, 2> &detectorStateMachines)
@@ -238,8 +136,8 @@ std::shared_ptr<Menu> createAppMenu(DetectorConfiguration &cfg, DisplayLcd *lcd,
 	);
 
 	// Track
-	menuTrackConfig = std::make_shared<MenuListSelector>("Track");
-	menuTrackNameA = std::make_shared<MenuOptionSelector>(
+	auto menuTrackConfig = std::make_shared<MenuListSelector>("Track");
+	auto menuTrackNameA = std::make_shared<MenuOptionSelector>(
 		"Track A Name", 
 		&cfg.trackNameId[0],
 		false,
@@ -247,7 +145,7 @@ std::shared_ptr<Menu> createAppMenu(DetectorConfiguration &cfg, DisplayLcd *lcd,
 		[&cfg]() { saveConfiguration(&cfg); updateTrackNames(&cfg); }
 	);
 
-	menuTrackNameB = std::make_shared<MenuOptionSelector>(
+	auto menuTrackNameB = std::make_shared<MenuOptionSelector>(
 		"Track B Name", 
 		&cfg.trackNameId[1],
 		false,
@@ -304,7 +202,10 @@ std::shared_ptr<Menu> createAppMenu(DetectorConfiguration &cfg, DisplayLcd *lcd,
 		false, 
 		"Miles/Hour", "MPH",
 		"Kilometers/Hour", "KPH", 
-		[&cfg, menuMinSpeed]() { saveConfiguration(&cfg); std::static_pointer_cast<MenuNumberDial>(menuMinSpeed)->setUnits(cfg.speedUnitsMph ? "mph" : "kph"); }
+		[&cfg, minSpeedWeak = std::weak_ptr<MenuNumberDial>(menuMinSpeed)]() {
+			saveConfiguration(&cfg);
+			if (auto m = minSpeedWeak.lock()) m->setUnits(cfg.speedUnitsMph ? "mph" : "kph");
+		}
 	);
 	auto menuSpeedScale = std::make_shared<MenuDigitThumbwheel>(
 		"Speed Scale",
@@ -326,14 +227,14 @@ std::shared_ptr<Menu> createAppMenu(DetectorConfiguration &cfg, DisplayLcd *lcd,
 
 	// Direction
 	auto menuDirectionConfig = std::make_shared<MenuListSelector>("Direction");
-	menuDirectionName1 = std::make_shared<MenuOptionSelector>(
+	auto menuDirectionName1 = std::make_shared<MenuOptionSelector>(
 		"Direction 1 Name", 
 		&cfg.direction1NameId,
 		false,
 		directionNames,
 		[&cfg]() { saveConfiguration(&cfg); updateDirectionNames(&cfg); }
 	);
-	menuDirectionName2 = std::make_shared<MenuOptionSelector>(
+	auto menuDirectionName2 = std::make_shared<MenuOptionSelector>(
 		"Direction 2 Name", 
 		&cfg.direction2NameId,
 		false,
@@ -356,7 +257,7 @@ std::shared_ptr<Menu> createAppMenu(DetectorConfiguration &cfg, DisplayLcd *lcd,
 	);
 
 	// Rail Name
-	menuRailName = std::make_shared<MenuOptionSelector>(
+	auto menuRailName = std::make_shared<MenuOptionSelector>(
 		"Rail Names", 
 		&cfg.railNameId,
 		false,
@@ -380,10 +281,10 @@ std::shared_ptr<Menu> createAppMenu(DetectorConfiguration &cfg, DisplayLcd *lcd,
 	);
 	std::string degF("\xDF" "F", 2);
 	std::string degC("\xDF" "C", 2);
-	menuMinTemperature = std::make_shared<MenuNumberDial>(
+	auto menuMinTemperature = std::make_shared<MenuNumberDial>(
 		"Minimum Temp",
-		[&cfg]() { return getMinTemperature(&cfg); },
-		[&cfg](int16_t val) { setMinTemperature(&cfg, val); },
+		[&cfg]() -> int32_t { return getMinTemperature(&cfg); },
+		[&cfg](int32_t val) { setMinTemperature(&cfg, static_cast<int16_t>(val)); },
 		false,
 		TEMPERATURE_MIN,
 		TEMPERATURE_MAX,
@@ -394,10 +295,10 @@ std::shared_ptr<Menu> createAppMenu(DetectorConfiguration &cfg, DisplayLcd *lcd,
 			if (auto* tempMgr = TemperatureManager::getInstance()) tempMgr->reprime();
 		}
 	);
-	menuMaxTemperature = std::make_shared<MenuNumberDial>(
+	auto menuMaxTemperature = std::make_shared<MenuNumberDial>(
 		"Maximum Temp",
-		[&cfg]() { return getMaxTemperature(&cfg); },
-		[&cfg](int16_t val) { setMaxTemperature(&cfg, val); },
+		[&cfg]() -> int32_t { return getMaxTemperature(&cfg); },
+		[&cfg](int32_t val) { setMaxTemperature(&cfg, static_cast<int16_t>(val)); },
 		false,
 		TEMPERATURE_MIN,
 		TEMPERATURE_MAX,
@@ -414,15 +315,17 @@ std::shared_ptr<Menu> createAppMenu(DetectorConfiguration &cfg, DisplayLcd *lcd,
 		false, 
 		"Fahrenheit", degF,
 		"Celsius", degC, 
-		[&cfg, degF, degC]() {
+		[&cfg, degF, degC,
+		 minTempWeak = std::weak_ptr<MenuNumberDial>(menuMinTemperature),
+		 maxTempWeak = std::weak_ptr<MenuNumberDial>(menuMaxTemperature)]() {
 			saveConfiguration(&cfg);
-			if (menuMinTemperature) std::static_pointer_cast<MenuNumberDial>(menuMinTemperature)->setUnits(cfg.temperatureUnitsF ? degF : degC);
-			if (menuMaxTemperature) std::static_pointer_cast<MenuNumberDial>(menuMaxTemperature)->setUnits(cfg.temperatureUnitsF ? degF : degC);
+			if (auto m = minTempWeak.lock()) m->setUnits(cfg.temperatureUnitsF ? degF : degC);
+			if (auto m = maxTempWeak.lock()) m->setUnits(cfg.temperatureUnitsF ? degF : degC);
 		}
 	);
 
 	// Defect
-	menuDefects = std::make_shared<MenuListSelector>("Defects");
+	auto menuDefects = std::make_shared<MenuListSelector>("Defects");
 
 	// Hot Journal
 	auto menuHotJournal = std::make_shared<MenuListSelector>("Hot Journal");
@@ -433,7 +336,7 @@ std::shared_ptr<Menu> createAppMenu(DetectorConfiguration &cfg, DisplayLcd *lcd,
 		"On", "ON",
 		"Off", "OFF"
 	);
-	menuHotJournalRate = std::make_shared<MenuDigitThumbwheel>(
+	auto menuHotJournalRate = std::make_shared<MenuDigitThumbwheel>(
 		"Axle Rate",
 		&cfg.defectHotJournalAxleRate,
 		false,
@@ -458,7 +361,7 @@ std::shared_ptr<Menu> createAppMenu(DetectorConfiguration &cfg, DisplayLcd *lcd,
 		"On", "ON",
 		"Off", "OFF"
 	);
-	menuHotWheelRate = std::make_shared<MenuDigitThumbwheel>(
+	auto menuHotWheelRate = std::make_shared<MenuDigitThumbwheel>(
 		"Axle Rate",
 		&cfg.defectHotWheelAxleRate,
 		false,
@@ -483,7 +386,7 @@ std::shared_ptr<Menu> createAppMenu(DetectorConfiguration &cfg, DisplayLcd *lcd,
 		"On", "ON",
 		"Off", "OFF"
 	);
-	menuHighImpactWheelRate = std::make_shared<MenuDigitThumbwheel>(
+	auto menuHighImpactWheelRate = std::make_shared<MenuDigitThumbwheel>(
 		"Axle Rate",
 		&cfg.defectHighImpactWheelAxleRate,
 		false,
@@ -508,7 +411,7 @@ std::shared_ptr<Menu> createAppMenu(DetectorConfiguration &cfg, DisplayLcd *lcd,
 		"On", "ON",
 		"Off", "OFF"
 	);
-	menuDraggingEquipmentRate = std::make_shared<MenuDigitThumbwheel>(
+	auto menuDraggingEquipmentRate = std::make_shared<MenuDigitThumbwheel>(
 		"Axle Rate",
 		&cfg.defectDraggingEquipmentAxleRate,
 		false,
@@ -533,7 +436,7 @@ std::shared_ptr<Menu> createAppMenu(DetectorConfiguration &cfg, DisplayLcd *lcd,
 		"On", "ON",
 		"Off", "OFF"
 	);
-	menuHighLoadRate = std::make_shared<MenuDigitThumbwheel>(
+	auto menuHighLoadRate = std::make_shared<MenuDigitThumbwheel>(
 		"Axle Rate",
 		&cfg.defectHighLoadAxleRate,
 		false,
@@ -558,7 +461,7 @@ std::shared_ptr<Menu> createAppMenu(DetectorConfiguration &cfg, DisplayLcd *lcd,
 		"On", "ON",
 		"Off", "OFF"
 	);
-	menuWideLoadRate = std::make_shared<MenuDigitThumbwheel>(
+	auto menuWideLoadRate = std::make_shared<MenuDigitThumbwheel>(
 		"Axle Rate",
 		&cfg.defectWideLoadAxleRate,
 		false,
@@ -575,15 +478,15 @@ std::shared_ptr<Menu> createAppMenu(DetectorConfiguration &cfg, DisplayLcd *lcd,
 	);
 
 	// Messages
-	menuMessages = std::make_shared<MenuListSelector>("Messages");
-	menuEntranceMessage = std::make_shared<MenuBoolSelector>(
+	auto menuMessages = std::make_shared<MenuListSelector>("Messages");
+	auto menuEntranceMessage = std::make_shared<MenuBoolSelector>(
 		"Entrance Message",
 		&cfg.entranceMessageEnable,
 		false, 
 		"On", "ON", 
 		"Off", "OFF"
 	);
-	menuAlertMessage = std::make_shared<MenuBoolSelector>(
+	auto menuAlertMessage = std::make_shared<MenuBoolSelector>(
 		"Live Defect Msgs",
 		&cfg.alertMessageEnable,
 		false, 
@@ -592,8 +495,8 @@ std::shared_ptr<Menu> createAppMenu(DetectorConfiguration &cfg, DisplayLcd *lcd,
 	);
 
 	// Exit Message
-	menuExitMessage = std::make_shared<MenuListSelector>("Exit Message");
-	menuTalkDefectOnly = std::make_shared<MenuBoolSelector>(
+	auto menuExitMessage = std::make_shared<MenuListSelector>("Exit Message");
+	auto menuTalkDefectOnly = std::make_shared<MenuBoolSelector>(
 		"Talk Defect Only",
 		&cfg.talkOnDefectOnly,
 		false, 
@@ -601,7 +504,7 @@ std::shared_ptr<Menu> createAppMenu(DetectorConfiguration &cfg, DisplayLcd *lcd,
 		"Off", "OFF"
 	);
 
-	menuMaxDefects = std::make_shared<MenuNumberDial>(
+	auto menuMaxDefects = std::make_shared<MenuNumberDial>(
 		"Max Defects",
 		&cfg.maxDefects,
 		false,
@@ -611,7 +514,7 @@ std::shared_ptr<Menu> createAppMenu(DetectorConfiguration &cfg, DisplayLcd *lcd,
 		"defects",
 		[&cfg]() { saveConfiguration(&cfg); }
 	);
-	menuOrdinalType = std::make_shared<MenuOptionSelector>(
+	auto menuOrdinalType = std::make_shared<MenuOptionSelector>(
 		"Ordinal Type", 
 		&cfg.ordinalTypeId,
 		false,
@@ -620,15 +523,15 @@ std::shared_ptr<Menu> createAppMenu(DetectorConfiguration &cfg, DisplayLcd *lcd,
 	);
 
 	// Random Integrity
-	menuRandomIntegrity = std::make_shared<MenuListSelector>("Random Integrity");
-	menuRandomIntegrityEn = std::make_shared<MenuBoolSelector>(
+	auto menuRandomIntegrity = std::make_shared<MenuListSelector>("Random Integrity");
+	auto menuRandomIntegrityEn = std::make_shared<MenuBoolSelector>(
 		"Integrity Enable",
 		&cfg.defectIntegrityEnable,
 		false,
 		"On", "ON",
 		"Off", "OFF"
 	);
-	menuRandomIntegrityRate = std::make_shared<MenuDigitThumbwheel>(
+	auto menuRandomIntegrityRate = std::make_shared<MenuDigitThumbwheel>(
 		"Train Rate",
 		&cfg.defectIntegrityTrainRate,
 		false,
@@ -645,56 +548,56 @@ std::shared_ptr<Menu> createAppMenu(DetectorConfiguration &cfg, DisplayLcd *lcd,
 	);
 
 	// Message Bits
-	menuMilepostEn = std::make_shared<MenuBoolSelector>(
+	auto menuMilepostEn = std::make_shared<MenuBoolSelector>(
 		"Include Milepost",
 		&cfg.milepostEnable, 
 		false, 
 		"On", "ON", 
 		"Off", "OFF"
 	);
-	menuTrackNameEn = std::make_shared<MenuBoolSelector>(
+	auto menuTrackNameEn = std::make_shared<MenuBoolSelector>(
 		"Include Track Name",
 		&cfg.trackNameEnable, 
 		false, 
 		"On", "ON", 
 		"Off", "OFF"
 	);
-	menuAxleEn = std::make_shared<MenuBoolSelector>(
+	auto menuAxleEn = std::make_shared<MenuBoolSelector>(
 		"Include Axle Count",
 		&cfg.axleEnable, 
 		false, 
 		"On", "ON", 
 		"Off", "OFF"
 	);
-	menuSpeedEn = std::make_shared<MenuBoolSelector>(
+	auto menuSpeedEn = std::make_shared<MenuBoolSelector>(
 		"Include Speed",
 		&cfg.speedEnable, 
 		false, 
 		"On", "ON", 
 		"Off", "OFF"
 	);
-	menuLengthEn = std::make_shared<MenuBoolSelector>(
+	auto menuLengthEn = std::make_shared<MenuBoolSelector>(
 		"Include Length",
 		&cfg.lengthEnable, 
 		false, 
 		"On", "ON", 
 		"Off", "OFF"
 	);
-	menuDirectionEn = std::make_shared<MenuBoolSelector>(
+	auto menuDirectionEn = std::make_shared<MenuBoolSelector>(
 		"Include Direction",
 		&cfg.directionEnable, 
 		false, 
 		"On", "ON", 
 		"Off", "OFF"
 	);
-	menuRailNameEn = std::make_shared<MenuBoolSelector>(
+	auto menuRailNameEn = std::make_shared<MenuBoolSelector>(
 		"Include Rail Name",
 		&cfg.railNameEnable, 
 		false, 
 		"On", "ON", 
 		"Off", "OFF"
 	);
-	menuTemperatureEn = std::make_shared<MenuBoolSelector>(
+	auto menuTemperatureEn = std::make_shared<MenuBoolSelector>(
 		"Include Temp",
 		&cfg.temperatureEnable, 
 		false, 
@@ -775,7 +678,7 @@ std::shared_ptr<Menu> createAppMenu(DetectorConfiguration &cfg, DisplayLcd *lcd,
 		[lcd, &cfg]() { cfg.popcornStep = audioGetPopcornStep(); saveConfiguration(&cfg); }
 	);
 
-	menuVocabSelect = std::make_shared<MenuVocabSelect>("Vocab Select", cfg);
+	auto menuVocabSelect = std::make_shared<MenuVocabSelect>("Vocab Select", cfg);
 	
 	// System	
 	auto menuSysConfig = std::make_shared<MenuListSelector>("System");
@@ -806,8 +709,8 @@ std::shared_ptr<Menu> createAppMenu(DetectorConfiguration &cfg, DisplayLcd *lcd,
 	);
 	auto menuPttDelay = std::make_shared<MenuNumberDial>(
 		"PTT Delay",
-		audioGetPttDelay,
-		audioSetPttDelay,
+		[]() -> int32_t { return static_cast<int32_t>(audioGetPttDelay()); },
+		[](int32_t val) { audioSetPttDelay(static_cast<uint32_t>(val)); },
 		false,
 		PTT_DELAY_MIN,
 		PTT_DELAY_MAX,
@@ -817,8 +720,8 @@ std::shared_ptr<Menu> createAppMenu(DetectorConfiguration &cfg, DisplayLcd *lcd,
 	);
 	auto menuMinAxleTime = std::make_shared<MenuNumberDial>(
 		"Min Axle Time",
-		[&cfg]() { return cfg.minAxleTime * 100; },
-		[&cfg](int16_t val) { cfg.minAxleTime = val / 100; },
+		[&cfg]() -> int32_t { return static_cast<int32_t>(cfg.minAxleTime * 100); },
+		[&cfg](int32_t val) { cfg.minAxleTime = static_cast<uint8_t>(val / 100); },
 		false,
 		MIN_AXLE_TIME_MIN,
 		MIN_AXLE_TIME_MAX,
@@ -986,6 +889,44 @@ std::shared_ptr<Menu> createAppMenu(DetectorConfiguration &cfg, DisplayLcd *lcd,
 	menuDiagnostics->addChild(menuVersion);
 	menuDiagnostics->addChild(menuConfigCode);
 	menuDiagnostics->addChild(menuReset);
+
+	// Bind non-owning weak references for dynamic visibility updates
+	refHotJournalRate = menuHotJournalRate;
+	refHotWheelRate = menuHotWheelRate;
+	refHighImpactWheelRate = menuHighImpactWheelRate;
+	refDraggingEquipmentRate = menuDraggingEquipmentRate;
+	refHighLoadRate = menuHighLoadRate;
+	refWideLoadRate = menuWideLoadRate;
+	refRandomIntegrityRate = menuRandomIntegrityRate;
+	refRandomIntegrity = menuRandomIntegrity;
+	refRandomIntegrityEn = menuRandomIntegrityEn;
+	refMinTemperature = menuMinTemperature;
+	refMaxTemperature = menuMaxTemperature;
+
+	refDefects = menuDefects;
+	refMessages = menuMessages;
+	refEntranceMessage = menuEntranceMessage;
+	refAlertMessage = menuAlertMessage;
+	refExitMessage = menuExitMessage;
+	refTalkDefectOnly = menuTalkDefectOnly;
+	refOrdinalType = menuOrdinalType;
+	refMaxDefects = menuMaxDefects;
+	refMilepostEn = menuMilepostEn;
+	refTrackNameEn = menuTrackNameEn;
+	refAxleEn = menuAxleEn;
+	refSpeedEn = menuSpeedEn;
+	refLengthEn = menuLengthEn;
+	refDirectionEn = menuDirectionEn;
+	refRailNameEn = menuRailNameEn;
+	refTemperatureEn = menuTemperatureEn;
+
+	refTrackConfig = menuTrackConfig;
+	refTrackNameA = menuTrackNameA;
+	refTrackNameB = menuTrackNameB;
+	refDirectionName1 = menuDirectionName1;
+	refDirectionName2 = menuDirectionName2;
+	refRailName = menuRailName;
+	refVocabSelect = menuVocabSelect;
 
 	updateAllMenuVisibility(cfg);
 	

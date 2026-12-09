@@ -151,7 +151,6 @@ class MenuNumberDial : public Menu
 		int32_t minVal;
 		int32_t maxVal;
 		int32_t stepVal = 1;
-		int fieldWidth = 0;
 		int maxDigits = 0;
 		std::string units = "";
 
@@ -171,13 +170,13 @@ class MenuNumberDial : public Menu
 			maxDigits = (int)std::max(std::to_string(minVal).length(), std::to_string(maxVal).length());
 		}
 
-		// Constructor using std::function callbacks
-		MenuNumberDial(const std::string &name, std::function<uint32_t()> getter,
-			       std::function<void(uint32_t)> setter, bool realTimeUpdate, int32_t min, int32_t max, int32_t step = 1, std::string units = "", std::function<void()> onSave = nullptr)
+		// Constructor using signed std::function callbacks
+		MenuNumberDial(const std::string &name, std::function<int32_t()> getter,
+			       std::function<void(int32_t)> setter, bool realTimeUpdate, int32_t min, int32_t max, int32_t step = 1, std::string units = "", std::function<void()> onSave = nullptr)
 		    : Menu(name), minVal(min), maxVal(max), stepVal(step), units(units)
 		{
-			getFunc32 = std::move(getter);
-			setFunc32 = std::move(setter);
+			getFunc32 = [g = std::move(getter)]() -> uint32_t { return static_cast<uint32_t>(g()); };
+			setFunc32 = [s = std::move(setter)](uint32_t val) { s(static_cast<int32_t>(val)); };
 			realTime = realTimeUpdate;
 			saveCallback = std::move(onSave);
 			
@@ -271,7 +270,7 @@ class MenuPercentageBar : public Menu
 		MenuPercentageBar(const std::string &name, T *p, bool realTimeUpdate, uint32_t max, uint32_t pcntStep, std::function<void()> onSave = nullptr)
 		    : Menu(name), maxVal(max == 0 ? 100 : max), stepVal(pcntStep)
 		{
-			static_assert(std::is_integral<T>::value, "MenuOptionSelector requires an integer type pointer.");
+			static_assert(std::is_integral<T>::value, "MenuPercentageBar requires an integer type pointer.");
 			getFunc32 = [p]() -> uint32_t { return static_cast<uint32_t>(*p); };
 			setFunc32 = [p](uint32_t val) { *p = static_cast<T>(val); };
 			realTime = realTimeUpdate;

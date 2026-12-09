@@ -610,6 +610,20 @@ int main() {
 		             "High Load & Wide Load detailMsg omit 'near' when axleEnable=false",
 		             loadBundle.defects.size() == 2 ? (loadBundle.defects[0].detailMsg + " | " + loadBundle.defects[1].detailMsg) : "<bad size>",
 		             "#ord alarm high load  | #ord alarm wide load ");
+
+		// Common helper edge cases (3.7): centerString(width <= 0) & intToString(INT32_MIN)
+		std::string centeredNeg = centerString("abc", -5);
+		assertLength(centeredNeg == "abc",
+		             "centerString with negative width returns original string safely",
+		             centeredNeg, "abc");
+		std::string centeredZero = centerString("abc", 0);
+		assertLength(centeredZero == "abc",
+		             "centerString with zero width returns original string safely",
+		             centeredZero, "abc");
+		std::string minIntStr = intToString(INT32_MIN, 1, 0);
+		assertLength(minIntStr == "-2147483648",
+		             "intToString(INT32_MIN) formats cleanly without signed overflow UB",
+		             minIntStr, "-2147483648");
 	}
 
 	std::cout << "\nTrain Length Test Summary: "
