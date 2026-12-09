@@ -365,6 +365,8 @@ bool loadExternalVocab(DisplayLcd *lcd, const std::string& vocabSelected, const 
 		}
 		return false;
 	}
+	// Cache the mounted FATFS* handle once for fast cluster-seek playback without f_getfree()
+	SdSound::setFatFs(dir->obj.fs);
 	f_closedir(dir);
 	free(dir);
 

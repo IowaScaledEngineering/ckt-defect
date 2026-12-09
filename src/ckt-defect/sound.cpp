@@ -61,6 +61,18 @@ const std::string& Sound::getName(void) const
 
 
 
+// Shared single-consumer FatFs handle and DMA-capable internal-RAM read buffer.
+// audioPump only ever plays one SdSound at a time, avoiding ~6.2 KB per vocab word.
+static FIL sharedWavFile;
+alignas(4) static uint8_t sharedFileBuffer[FILE_BUFFER_SIZE];
+static FATFS* sharedFs = nullptr;
+static bool sharedFileOpen = false;
+
+void SdSound::setFatFs(FATFS* fs)
+{
+	sharedFs = fs;
+}
+
 SdSound::SdSound(const std::string& fname, size_t numBytes, size_t offset, uint16_t sr, DWORD cluster)
 {
 	fileName = fname;
@@ -82,59 +94,69 @@ SdSound::SdSound(const std::string& fname, size_t numBytes, size_t offset, uint1
 	dataSize = numBytes & ~static_cast<size_t>(1);
 	sampleRate = sr;
 	startCluster = cluster;
-	memset(&wavFile, 0, sizeof(FIL));
+	byteCount = 0;
+	fileBufferLength = 0;
+	fileBufferPosition = 0;
+	sampleValue = 0;
+	isOpen = false;
 }
 
 SdSound::~SdSound()
 {
+	if (isOpen)
+	{
+		close();
+	}
 }
 
 void SdSound::open(void)
 {
+	if (sharedFileOpen)
+	{
+		f_close(&sharedWavFile);
+		sharedFileOpen = false;
+	}
+
 	bool opened = false;
 
-	if (startCluster != 0)
+	if (startCluster != 0 && sharedFs != nullptr)
 	{
-		FATFS *fs = NULL;
-		DWORD fre_clust;
+		// Populate sharedWavFile directly from cached FATFS* without directory traversal or f_getfree()
+		memset(&sharedWavFile, 0, sizeof(FIL));
+		sharedWavFile.obj.fs = sharedFs;
+		sharedWavFile.obj.id = sharedFs->id;
+		sharedWavFile.obj.sclust = startCluster;
+		sharedWavFile.obj.objsize = dataSize + dataOffset;
+		sharedWavFile.flag = FA_READ;
 
-		// Get the FATFS handle for volume "0:" directly from FatFs
-		if (f_getfree("0:", &fre_clust, &fs) == FR_OK && fs != NULL)
+		// Fast-seek straight to the PCM payload offset
+		opened = (f_lseek(&sharedWavFile, dataOffset) == FR_OK);
+	}
+
+	if (!opened)
+	{
+		// Fallback for files without a cached FATFS*/start cluster (or if direct seek failed)
+		if (sharedWavFile.obj.fs != NULL)
 		{
-			// Populate wavFile directly without directory traversal
-			memset(&wavFile, 0, sizeof(FIL));
-			wavFile.obj.fs = fs;
-			wavFile.obj.id = fs->id;
-			wavFile.obj.sclust = startCluster;
-			wavFile.obj.objsize = dataSize + dataOffset;
-			wavFile.flag = FA_READ;
-
-			// Fast-seek straight to the PCM payload offset
-			opened = (f_lseek(&wavFile, dataOffset) == FR_OK);
+			f_close(&sharedWavFile);
 		}
-		else
+		if (f_open(&sharedWavFile, fileName.c_str(), FA_READ) == FR_OK)
 		{
-			// Fallback if filesystem handle query fails
-			if (f_open(&wavFile, fileName.c_str(), FA_READ) == FR_OK)
+			if (sharedFs == nullptr && sharedWavFile.obj.fs != NULL)
 			{
-				opened = (f_lseek(&wavFile, dataOffset) == FR_OK);
+				sharedFs = sharedWavFile.obj.fs;
 			}
-		}
-	}
-	else
-	{
-		// Fallback for files without a cached start cluster
-		if (f_open(&wavFile, fileName.c_str(), FA_READ) == FR_OK)
-		{
-			opened = (f_lseek(&wavFile, dataOffset) == FR_OK);
+			opened = (f_lseek(&sharedWavFile, dataOffset) == FR_OK);
 		}
 	}
 
-	if (!opened && wavFile.obj.fs != NULL)
+	if (!opened && sharedWavFile.obj.fs != NULL)
 	{
-		f_close(&wavFile);
+		f_close(&sharedWavFile);
 	}
 
+	isOpen = opened;
+	sharedFileOpen = opened;
 	byteCount = opened ? 0 : dataSize;
 	fileBufferLength = 0;
 	fileBufferPosition = 0;
@@ -150,6 +172,12 @@ size_t SdSound::fileBufferAvailable(void)
 
 int16_t SdSound::getNextSample(void)
 {
+	if (!isOpen)
+	{
+		byteCount = dataSize;
+		return 0;
+	}
+
 	size_t buffered = fileBufferAvailable();
 	size_t unreadInFile = (available() > buffered) ? (available() - buffered) : 0;
 
@@ -158,7 +186,7 @@ int16_t SdSound::getNextSample(void)
 		// Preserve any trailing odd byte so 16-bit PCM stays aligned across reads
 		if (buffered == 1)
 		{
-			fileBuffer[0] = fileBuffer[fileBufferPosition];
+			sharedFileBuffer[0] = sharedFileBuffer[fileBufferPosition];
 		}
 		fileBufferPosition = 0;
 
@@ -166,7 +194,7 @@ int16_t SdSound::getNextSample(void)
 		size_t bytesToRead = (unreadInFile < space) ? unreadInFile : space;
 		UINT bytesRead = 0;
 
-		if (f_read(&wavFile, fileBuffer + buffered, bytesToRead, &bytesRead) == FR_OK && bytesRead > 0)
+		if (f_read(&sharedWavFile, sharedFileBuffer + buffered, bytesToRead, &bytesRead) == FR_OK && bytesRead > 0)
 		{
 			fileBufferLength = buffered + bytesRead;
 		}
@@ -182,7 +210,7 @@ int16_t SdSound::getNextSample(void)
 	if (fileBufferAvailable() >= 2)
 	{
 		// We have at least 2 bytes in the local buffer
-		sampleValue = *((int16_t *)(fileBuffer + fileBufferPosition));
+		sampleValue = *((int16_t *)(sharedFileBuffer + fileBufferPosition));
 		fileBufferPosition += 2;
 		byteCount += 2;
 		return sampleValue;
@@ -197,7 +225,12 @@ int16_t SdSound::getNextSample(void)
 
 void SdSound::close(void)
 {
-	f_close(&wavFile);
+	if (isOpen)
+	{
+		f_close(&sharedWavFile);
+		sharedFileOpen = false;
+		isOpen = false;
+	}
 }
 
 

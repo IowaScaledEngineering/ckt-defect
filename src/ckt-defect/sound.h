@@ -48,16 +48,16 @@ class SdSound : public Sound
 {
 	std::string fileName;
 	size_t dataOffset;
-	FIL wavFile;
 	DWORD startCluster;
-	uint8_t fileBuffer[FILE_BUFFER_SIZE];
-	size_t fileBufferLength;  // might be less than actual buffer size
-	size_t fileBufferPosition;
-	int16_t sampleValue;
+	size_t fileBufferLength = 0;  // might be less than actual buffer size
+	size_t fileBufferPosition = 0;
+	int16_t sampleValue = 0;
+	bool isOpen = false;
 
 	public:
 		SdSound(const std::string& fname, size_t numBytes, size_t offset, uint16_t sr, DWORD cluster = 0);
 		~SdSound();
+		static void setFatFs(FATFS* fs);
 		void open(void);
 		size_t fileBufferAvailable(void);
 		int16_t getNextSample(void);
