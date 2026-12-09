@@ -7,18 +7,8 @@
 #include "config-codec.h"
 #include "io.h"
 #include <cmath>
-#include <format>
-
-namespace {
-std::string fitRow20(std::string s)
-{
-	if (s.length() > 20)
-		s.resize(20);
-	else if (s.length() < 20)
-		s.append(20 - s.length(), ' ');
-	return s;
-}
-} // namespace
+#include <cstdio>
+#include <cstring>
 
 void MenuHome::onEnter()
 {
@@ -104,20 +94,21 @@ int MenuHome::getLastSpokenTrack() const
 	return bestIdx;
 }
 
-void MenuHome::renderHomeUI(const std::string& statusText)
+void MenuHome::renderHomeUI(const char* statusText)
 {
 	TemperatureManager* tempMgr = TemperatureManager::getInstance();
-	std::string tmpString1;
-	std::string tmpString2;
+	char tmpBuf[24];
+	char rowBuf[21];
 
 	// 1. Milepost
 	disp->gotoxy(0, 0);
 	if (cfg.milepostDisplay)
 	{
-		tmpString1 = "Milepost ";
-		tmpString1 += intToString(cfg.milepost, 4, 1);
-		tmpString2 = centerString(tmpString1, 20);
-		disp->print(tmpString2.c_str());
+		snprintf(tmpBuf, sizeof(tmpBuf), "Milepost %4lu.%lu",
+			static_cast<unsigned long>(cfg.milepost / 10),
+			static_cast<unsigned long>(cfg.milepost % 10));
+		formatCentered20(rowBuf, tmpBuf);
+		disp->print(rowBuf);
 	}
 	else
 	{
@@ -126,18 +117,20 @@ void MenuHome::renderHomeUI(const std::string& statusText)
 
 	// 2. Status Text
 	disp->gotoxy(0, 1);
-	tmpString2 = centerString(statusText, 20);
-	disp->print(tmpString2.c_str());
+	formatCentered20(rowBuf, statusText);
+	disp->print(rowBuf);
 
 	// 3. Temperature
 	disp->gotoxy(0, 2);
 	if (cfg.temperatureDisplay && tempMgr)
 	{
-		tmpString1 = intToString(static_cast<int32_t>(std::lround(tempMgr->getTemperature())), 3, 0);
-		tmpString1 += 0xDF;
-		tmpString1 += cfg.temperatureUnitsF ? 'F' : 'C';
-		tmpString2 = centerString(tmpString1, 20);
-		disp->print(tmpString2.c_str());
+		long tempRounded = std::lround(tempMgr->getTemperature());
+		snprintf(tmpBuf, sizeof(tmpBuf), "%3ld%c%c",
+			tempRounded,
+			static_cast<char>(0xDF),
+			cfg.temperatureUnitsF ? 'F' : 'C');
+		formatCentered20(rowBuf, tmpBuf);
+		disp->print(rowBuf);
 	}
 	else
 	{
@@ -150,7 +143,7 @@ void MenuHome::renderMessage(const std::string& message)
 	if(message.empty())
 		return;
 
-	std::string tmpString;
+	char rowBuf[21];
 	size_t startPos = 0;
 	uint8_t lineCount = 0;
 
@@ -158,27 +151,25 @@ void MenuHome::renderMessage(const std::string& message)
 	while (startPos < message.length() && lineCount < 3)
 	{
 		size_t nextNewline = message.find('\n', startPos);
-		std::string currentLine;
-		
+		size_t lineLen = 0;
+
 		if (nextNewline == std::string::npos)
 		{
-			currentLine = message.substr(startPos);
-			startPos = message.length(); // Break loop next cycle
+			lineLen = message.length() - startPos;
 		}
 		else
 		{
-			currentLine = message.substr(startPos, nextNewline - startPos);
-			startPos = nextNewline + 1;
+			lineLen = nextNewline - startPos;
 		}
 
 		// Format individual line: center and truncate to width of 20
-		tmpString = centerString(currentLine, 20);
-		tmpString.resize(20);
+		formatCentered20Len(rowBuf, message.data() + startPos, lineLen);
 
 		// Print directly to the designated cursor row
 		disp->gotoxy(0, lineCount);
-		disp->print(tmpString.c_str());
+		disp->print(rowBuf);
 
+		startPos = (nextNewline == std::string::npos) ? message.length() : (nextNewline + 1);
 		lineCount++;
 	}
 
@@ -194,7 +185,6 @@ void MenuHome::renderMessage(const std::string& message)
 
 MenuEvent MenuHome::update()
 {
-	std::string tmpString;
 	bool active = data[0].active || data[1].active;
 
 	if(backlightState || muteState)
@@ -530,19 +520,20 @@ MenuEvent MenuVolume::update()
 	disp->print("]");
 
 	// --- Custom Value Text Formatting (Line 2) ---
-	std::string textStr;
+	char textBuf[21];
+	char rowBuf[21];
 	if (percentage > 100)
 	{
-		textStr = std::format("! {}% !", percentage);
+		snprintf(textBuf, sizeof(textBuf), "! %lu%% !", static_cast<unsigned long>(percentage));
 	}
 	else
 	{
-		textStr = std::format("{}%", percentage);
+		snprintf(textBuf, sizeof(textBuf), "%lu%%", static_cast<unsigned long>(percentage));
 	}
-	
-	int padLeft = (20 - (int)textStr.length()) / 2;
+
+	formatCentered20(rowBuf, textBuf);
 	disp->gotoxy(0, 2);
-	disp->print(std::string(padLeft, ' ') + textStr + std::string(20 - padLeft - textStr.length(), ' '));
+	disp->print(rowBuf);
 
 	DisplayEvent ev;
 	if(getMenuInputEvent(&ev))
@@ -595,15 +586,18 @@ MenuEvent MenuVocabStatus::update()
 	disp->print(menuName);
 
 	// Line 1 (Row 1): Vocab currently in use
-	std::string vocabStr = fitRow20(cfg.externalVocabPresent ? cfg.vocabSelected : "Internal");
+	char rowBuf[21];
+	formatRow20(rowBuf, cfg.externalVocabPresent ? cfg.vocabSelected.c_str() : "Internal");
 	disp->gotoxy(0, 1);
-	disp->print(vocabStr.c_str());
+	disp->print(rowBuf);
 
 	// Line 2 (Row 2): Words: N/M
 	size_t n = vocabGetSize();
-	std::string loadedStr = fitRow20("Words: " + std::to_string(n) + "/" + std::to_string(requiredWordCount));
+	char tmpBuf[32];
+	snprintf(tmpBuf, sizeof(tmpBuf), "Words: %u/%u", static_cast<unsigned>(n), static_cast<unsigned>(requiredWordCount));
+	formatRow20(rowBuf, tmpBuf);
 	disp->gotoxy(0, 2);
-	disp->print(loadedStr.c_str());
+	disp->print(rowBuf);
 	
 	// Line 3 (Row 3): BACK button
 	disp->gotoxy(16, 3);
@@ -644,15 +638,18 @@ MenuEvent MenuVocabTest::update()
 	disp->print(menuName);
 
 	// Line 1 (Row 1): Current Sound Name
+	char rowBuf[21];
 	disp->gotoxy(0, 1);
 	if (vocabGetSize() > 0)
 	{
 		std::string name = vocabGetName(currentIndex);
-		disp->print(fitRow20(centerString(name.substr(0, 20), 20)).c_str());
+		formatCentered20(rowBuf, name.c_str());
+		disp->print(rowBuf);
 	}
 	else
 	{
-		disp->print(centerString("< EMPTY >", 20).c_str());
+		formatCentered20(rowBuf, "< EMPTY >");
+		disp->print(rowBuf);
 	}
 
 	// Line 3 (Row 3): Button Labels
@@ -736,8 +733,7 @@ MenuEvent MenuReset::update()
 
 	// Line 3 (Row 3): Count indicator on leftmost button and BACK
 	disp->gotoxy(2, 3);
-	std::string countStr = std::to_string(5 - pressCount);
-	disp->print(countStr.c_str());
+	disp->print(static_cast<char>('0' + (5 - pressCount)));
 
 	disp->gotoxy(16, 3);
 	disp->print("BACK");
@@ -838,21 +834,12 @@ MenuEvent MenuVocabSelect::update()
 
 		if (optIdx < options.size())
 		{
-			disp->print(currentVal == optIdx ? "[*] " : "[ ] ");
-			disp->gotoxy(4, i + 1);
-
-			// Get option name or default to "Internal"
-			std::string optionText = options[optIdx].empty() ? "Internal" : options[optIdx];
-			optionText = optionText.substr(0, 16);
-
-			disp->print(optionText);
-			
-			// Pad remaining characters on the line with spaces
-			int remaining = 16 - static_cast<int>(optionText.length());
-			if (remaining > 0)
-			{
-				disp->print(std::string(remaining, ' '));
-			}
+			const char* optionText = options[optIdx].empty() ? "Internal" : options[optIdx].c_str();
+			char rowBuf[21];
+			snprintf(rowBuf, sizeof(rowBuf), "%s%-16.16s",
+				(currentVal == optIdx) ? "[*] " : "[ ] ",
+				optionText);
+			disp->print(rowBuf);
 		}
 		else
 		{
@@ -913,16 +900,21 @@ MenuEvent MenuMemoryStatus::update()
 	disp->print(menuName);
 
 	// Line 1 (Row 1): Minimum free stack ever remaining on loopTask (bytes)
-	std::string stackStr = fitRow20(std::format("STACK: {}", (unsigned long)(uxTaskGetStackHighWaterMark(NULL) * sizeof(StackType_t))));
+	char tmpBuf[32];
+	char rowBuf[21];
+	snprintf(tmpBuf, sizeof(tmpBuf), "STACK: %lu",
+		static_cast<unsigned long>(uxTaskGetStackHighWaterMark(NULL) * sizeof(StackType_t)));
+	formatRow20(rowBuf, tmpBuf);
 	disp->gotoxy(0, 1);
-	disp->print(stackStr.c_str());
+	disp->print(rowBuf);
 
 	// Line 2 (Row 2): Internal SRAM heap minimum ever free & currently used (bytes)
-	std::string heapStr = fitRow20(std::format("HEAP:{} ({})",
-		(unsigned long)ESP.getMinFreeHeap(),
-		(unsigned long)(ESP.getHeapSize() - ESP.getFreeHeap())));
+	snprintf(tmpBuf, sizeof(tmpBuf), "HEAP:%lu (%lu)",
+		static_cast<unsigned long>(ESP.getMinFreeHeap()),
+		static_cast<unsigned long>(ESP.getHeapSize() - ESP.getFreeHeap()));
+	formatRow20(rowBuf, tmpBuf);
 	disp->gotoxy(0, 2);
-	disp->print(heapStr.c_str());
+	disp->print(rowBuf);
 
 	// Line 3 (Row 3): BACK button
 	disp->gotoxy(16, 3);
@@ -965,14 +957,18 @@ MenuEvent MenuVersion::update()
 	disp->print(menuName);
 
 	// Line 1 (Row 1): Ver: VERSION_STRING
-	std::string verStr = fitRow20("Ver: " + std::string(VERSION_STRING));
+	char tmpBuf[32];
+	char rowBuf[21];
+	snprintf(tmpBuf, sizeof(tmpBuf), "Ver: %s", VERSION_STRING);
+	formatRow20(rowBuf, tmpBuf);
 	disp->gotoxy(0, 1);
-	disp->print(verStr.c_str());
+	disp->print(rowBuf);
 
 	// Line 2 (Row 2): Git Rev: GIT_REV
-	std::string gitStr = fitRow20("Git Rev: " + std::string(GIT_REV));
+	snprintf(tmpBuf, sizeof(tmpBuf), "Git Rev: %s", GIT_REV);
+	formatRow20(rowBuf, tmpBuf);
 	disp->gotoxy(0, 2);
-	disp->print(gitStr.c_str());
+	disp->print(rowBuf);
 
 	// Line 3 (Row 3): BACK button
 	disp->gotoxy(16, 3);
@@ -1022,18 +1018,19 @@ MenuEvent MenuConfigCode::update()
 	// Render current page across rows 0, 1, 2 (60 characters per page)
 	for (size_t row = 0; row < 3; row++)
 	{
-		std::string line;
+		char line[21];
+		std::memset(line, ' ', 20);
+		line[20] = '\0';
 		size_t start = pageOffset + row * 20;
 		if (start < configCode.length())
 		{
-			line = configCode.substr(start, 20);
-		}
-		if (line.length() < 20)
-		{
-			line.append(20 - line.length(), ' ');
+			size_t copyLen = configCode.length() - start;
+			if (copyLen > 20)
+				copyLen = 20;
+			std::memcpy(line, configCode.data() + start, copyLen);
 		}
 		disp->gotoxy(0, row);
-		disp->print(line.c_str());
+		disp->print(line);
 	}
 
 	// Row 3: Navigation buttons (PREV / NEXT + page indicator when multi-page) and BACK
@@ -1094,24 +1091,15 @@ MenuEvent MenuDetectorState::update()
 	disp->print(menuName);
 
 	// Line 1 (Row 1): Track 1 State
-	std::string s1 = sm[0].getStateName(sm[0].getCurrentState());
-	if (s1.length() > 20) {
-		s1 = s1.substr(0, 20);
-	} else if (s1.length() < 20) {
-		s1.append(20 - s1.length(), ' ');
-	}
+	char rowBuf[21];
+	formatRow20(rowBuf, sm[0].getStateName(sm[0].getCurrentState()));
 	disp->gotoxy(0, 1);
-	disp->print(s1.c_str());
+	disp->print(rowBuf);
 
 	// Line 2 (Row 2): Track 2 State
-	std::string s2 = sm[1].getStateName(sm[1].getCurrentState());
-	if (s2.length() > 20) {
-		s2 = s2.substr(0, 20);
-	} else if (s2.length() < 20) {
-		s2.append(20 - s2.length(), ' ');
-	}
+	formatRow20(rowBuf, sm[1].getStateName(sm[1].getCurrentState()));
 	disp->gotoxy(0, 2);
-	disp->print(s2.c_str());
+	disp->print(rowBuf);
 
 	// Line 3 (Row 3): Clear columns 0-15 and display BACK at column 16 (Button 4 position)
 	disp->gotoxy(0, 3);

@@ -23,7 +23,6 @@ LICENSE:
 #include <string>
 #include <algorithm> // Required for std::transform
 #include <cctype>    // Required for std::tolower
-#include <format>
 #include <nvs.h>
 #include <nvs_flash.h>
 #include "bootloader_random.h"

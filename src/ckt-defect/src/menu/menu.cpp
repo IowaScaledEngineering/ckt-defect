@@ -1,6 +1,36 @@
 #include "menu.h"
 #include <algorithm>
-#include <format>
+#include <cstdio>
+#include <cstring>
+
+void Menu::formatRow20(char (&buf)[21], const char* text)
+{
+	size_t len = text ? std::strlen(text) : 0;
+	if (len > 20)
+		len = 20;
+	std::memset(buf, ' ', 20);
+	if (len > 0)
+		std::memcpy(buf, text, len);
+	buf[20] = '\0';
+}
+
+void Menu::formatCentered20Len(char (&buf)[21], const char* text, size_t len)
+{
+	if (!text)
+		len = 0;
+	if (len > 20)
+		len = 20;
+	size_t leftPad = (20 - len) / 2;
+	std::memset(buf, ' ', 20);
+	if (len > 0)
+		std::memcpy(buf + leftPad, text, len);
+	buf[20] = '\0';
+}
+
+void Menu::formatCentered20(char (&buf)[21], const char* text)
+{
+	formatCentered20Len(buf, text, text ? std::strlen(text) : 0);
+}
 
 // --- Centralized Base Class Input Helper Mechanisms ---
 
@@ -120,23 +150,23 @@ void Menu::cancel()
 
 MenuEvent MenuListSelector::update()
 {
-	// Filter visible children
-	std::vector<std::shared_ptr<Menu>> visibleChildren;
-	for(auto &child : children)
+	// Count visible children without heap allocation
+	uint32_t totalVisible = 0;
+	for(const auto &child : children)
 	{
 		if(child->isVisible())
 		{
-			visibleChildren.push_back(child);
+			totalVisible++;
 		}
 	}
 
-	if(visibleChildren.empty())
+	if(totalVisible == 0)
 		return MenuEvent::BACK;
 
 	// Clamp selector if the number of visible items changed
-	if(selector >= visibleChildren.size())
+	if(selector >= totalVisible)
 	{
-		selector = visibleChildren.empty() ? 0 : (uint32_t)visibleChildren.size() - 1;
+		selector = totalVisible - 1;
 	}
 
 	disp->backlightOn();
@@ -151,7 +181,6 @@ MenuEvent MenuListSelector::update()
 
 	// Calculate scrolling window to keep selector in the middle (row 1)
 	int32_t firstMenu;
-	uint32_t totalVisible = (uint32_t)visibleChildren.size();
 
 	if(totalVisible <= 3)
 	{
@@ -167,7 +196,22 @@ MenuEvent MenuListSelector::update()
 			firstMenu = (int32_t)totalVisible - 3; // Pin window to the bottom if we reach the end
 	}
 
+	auto findVisibleChild = [&](uint32_t targetIdx) -> const Menu* {
+		uint32_t idx = 0;
+		for(const auto &child : children)
+		{
+			if(child->isVisible())
+			{
+				if(idx == targetIdx)
+					return child.get();
+				idx++;
+			}
+		}
+		return nullptr;
+	};
+
 	// Render the 3 visible menu slots
+	char rowBuf[21];
 	for(uint32_t i = 0; i < 3; i++)
 	{
 		uint32_t menuIdx = (uint32_t)firstMenu + i;
@@ -175,19 +219,10 @@ MenuEvent MenuListSelector::update()
 
 		if(menuIdx < totalVisible)
 		{
-			disp->print(selector == menuIdx ? '>' : ' ');
-			disp->gotoxy(2, i);
-
-			// Smart clear: print name, then explicitly blank only the remaining slots
-			std::string name = visibleChildren[menuIdx]->getName();
-			disp->print(name);
-
-			// Overwrite any residual artifact characters on the row
-			int remaining = 18 - (int)name.length();
-			if(remaining > 0)
-			{
-				disp->print(std::string(remaining, ' '));
-			}
+			const Menu* item = findVisibleChild(menuIdx);
+			const char* name = item ? item->getName().c_str() : "";
+			snprintf(rowBuf, sizeof(rowBuf), "%c %-18.18s", (selector == menuIdx) ? '>' : ' ', name);
+			disp->print(rowBuf);
 		}
 		else
 		{
@@ -237,7 +272,9 @@ void MenuDigitThumbwheel::onEnter()
 	Menu::onEnter();
 	uint32_t initVal = getValue();
 	originalVal = initVal;
-	modStr = std::format("{:0{}d}", initVal, iDigits + fDigits);
+	char buf[24];
+	snprintf(buf, sizeof(buf), "%0*lu", static_cast<int>(iDigits + fDigits), static_cast<unsigned long>(initVal));
+	modStr.assign(buf);
 	curDigit = 0;
 }
 
@@ -255,32 +292,24 @@ MenuEvent MenuDigitThumbwheel::update()
 	disp->gotoxy(16, 3);
 	disp->print("CNCL");
 
-	std::string displayStr = modStr;
 	bool leading = true;
 	int keepIndex = (int)modStr.length() - (int)fDigits - 1;
 
-	if(suppressLeadingZeros)
-	{
-		for(int i = 0; i < keepIndex; i++)
-		{
-			if(leading && displayStr[i] == '0')
-			{
-				displayStr[i] = ' ';
-			}
-			else
-			{
-				leading = false;
-			}
-		}
-	}
-
 	disp->gotoxy(1, 1);
 	disp->print("[");
-	for(uint32_t i = 0; i < displayStr.length(); i++)
+	for(uint32_t i = 0; i < modStr.length(); i++)
 	{
-		if(fDigits > 0 && i == (displayStr.length() - fDigits))
+		if(fDigits > 0 && i == (modStr.length() - fDigits))
 			disp->print('.');
-		disp->print(displayStr[i]);
+		char ch = modStr[i];
+		if(suppressLeadingZeros && (int)i < keepIndex)
+		{
+			if(leading && ch == '0')
+				ch = ' ';
+			else
+				leading = false;
+		}
+		disp->print(ch);
 	}
 	disp->print("]");
 
@@ -353,22 +382,19 @@ MenuEvent MenuNumberDial::update()
 	disp->gotoxy(16, 3);
 	disp->print("CNCL");
 
-	// 1. Determine number of characters for the current value (handles '-' inherently)
-	std::string valStr = std::to_string(currentVal);
-	int currentDigits = (int)valStr.length();
-
-	// 2. Calculate padding: total field size minus current digits
-	int padCount = std::max(0, maxDigits - currentDigits);
-	std::string padding(padCount, ' ');
-
-	// 3. Render
-	disp->gotoxy(2, 1);
-	disp->print(padding);
-	disp->print(valStr);
-	if(units.length())
+	// Format directly into a stack buffer with leading-space padding and optional units
+	char valBuf[21];
+	if(!units.empty())
 	{
-		disp->print(" " + units);
+		snprintf(valBuf, sizeof(valBuf), "%*ld %s", maxDigits, static_cast<long>(currentVal), units.c_str());
 	}
+	else
+	{
+		snprintf(valBuf, sizeof(valBuf), "%*ld", maxDigits, static_cast<long>(currentVal));
+	}
+
+	disp->gotoxy(2, 1);
+	disp->print(valBuf);
 
 	DisplayEvent ev;
 	if(getMenuInputEvent(&ev))
@@ -432,28 +458,15 @@ MenuEvent MenuBoolSelector::update()
 	disp->print("CNCL");
 
 	// 1. Render Option 1 (associated with true) on line 1
+	char rowBuf[21];
+	snprintf(rowBuf, sizeof(rowBuf), "%s%-16.16s", currentVal ? "[*] " : "[ ] ", optTrueName.c_str());
 	disp->gotoxy(0, 1);
-	std::string prefixTrue = currentVal ? "[*] " : "[ ] ";
-	disp->print(prefixTrue);
-	disp->print(optTrueName);
-	// Total available columns = 20. Calculate exactly how many spaces are left.
-	int remainingTrue = 20 - (int)(prefixTrue.length() + optTrueName.length());
-	if (remainingTrue > 0)
-	{
-		disp->print(std::string(remainingTrue, ' '));
-	}
+	disp->print(rowBuf);
 
 	// 2. Render Option 2 (associated with false) on line 2
+	snprintf(rowBuf, sizeof(rowBuf), "%s%-16.16s", !currentVal ? "[*] " : "[ ] ", optFalseName.c_str());
 	disp->gotoxy(0, 2);
-	std::string prefixFalse = !currentVal ? "[*] " : "[ ] ";
-	disp->print(prefixFalse);
-	disp->print(optFalseName);
-	// Total available columns = 20. Calculate exactly how many spaces are left.
-	int remainingFalse = 20 - (int)(prefixFalse.length() + optFalseName.length());
-	if (remainingFalse > 0)
-	{
-		disp->print(std::string(remainingFalse, ' '));
-	}
+	disp->print(rowBuf);
 	
 	DisplayEvent ev;
 	if(getMenuInputEvent(&ev)) // Now robustly tracks hold configurations consistently
@@ -544,6 +557,7 @@ MenuEvent MenuOptionSelector::update()
 	}
 
 	// Render the 2 available rows for options
+	char rowBuf[21];
 	for(uint32_t i = 0; i < 2; i++)
 	{
 		uint32_t optIdx = topIndex + i;
@@ -551,20 +565,8 @@ MenuEvent MenuOptionSelector::update()
 
 		if(optIdx < options.size())
 		{
-			disp->print(currentVal == optIdx ? "[*] " : "[ ] ");
-			disp->gotoxy(4, i + 1);
-
-			// Smart clear: print selection option string, then pad only remaining space
-			std::string optionText = options[optIdx];
-			disp->print(optionText);
-
-			// Available space for the option string is 16 characters (20 columns total - 4 used by prefix
-			// marker)
-			int remaining = 16 - (int)optionText.length();
-			if(remaining > 0)
-			{
-				disp->print(std::string(remaining, ' '));
-			}
+			snprintf(rowBuf, sizeof(rowBuf), "%s%-16.16s", (currentVal == optIdx) ? "[*] " : "[ ] ", options[optIdx].c_str());
+			disp->print(rowBuf);
 		}
 		else
 		{
@@ -702,11 +704,13 @@ MenuEvent MenuPercentageBar::update()
 	disp->print("]");
 
 	// Center aligned value text on row 2
-	std::string textStr = std::format("{}%", percentage);
-	int padLeft = (20 - (int)textStr.length()) / 2;
+	char textBuf[16];
+	char rowBuf[21];
+	snprintf(textBuf, sizeof(textBuf), "%lu%%", static_cast<unsigned long>(percentage));
+	formatCentered20(rowBuf, textBuf);
 
 	disp->gotoxy(0, 2);
-	disp->print(std::string(padLeft, ' ') + textStr + std::string(20 - padLeft - textStr.length(), ' '));
+	disp->print(rowBuf);
 
 	DisplayEvent ev;
 	if(getMenuInputEvent(&ev))

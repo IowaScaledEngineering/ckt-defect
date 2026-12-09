@@ -54,11 +54,14 @@ class Menu : public std::enable_shared_from_this<Menu>
 		void setValue(uint32_t value);
 		void applyChange(uint32_t value);
 		void cancel();
+		static void formatRow20(char (&buf)[21], const char* text);
+		static void formatCentered20(char (&buf)[21], const char* text);
+		static void formatCentered20Len(char (&buf)[21], const char* text, size_t len);
 
 	public:
 		Menu(const std::string &name) : menuName(name) {}
 		virtual ~Menu() = default;
-		std::string getName() const { return menuName; }
+		const std::string& getName() const { return menuName; }
 		static void setDisplay(Display *d) { disp = d; }
 		void setSaveCallback(std::function<void()> onSave);
 		virtual void onEnter()
