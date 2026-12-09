@@ -188,3 +188,13 @@ public:
 	void onEnter() override;
 	MenuEvent update() override;
 };
+
+class MenuAxleCount : public Menu
+{
+public:
+	MenuAxleCount(const std::string &name)
+		: Menu(name) {}
+
+	void onEnter() override;
+	MenuEvent update() override;
+};

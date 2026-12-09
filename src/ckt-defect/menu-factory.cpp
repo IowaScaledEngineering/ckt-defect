@@ -739,6 +739,7 @@ std::shared_ptr<Menu> createAppMenu(DetectorConfiguration &cfg, DisplayLcd *lcd,
 	auto menuMemoryStatus = std::make_shared<MenuMemoryStatus>("Memory Status");
 	auto menuDetectorState = std::make_shared<MenuDetectorState>("Detector State", detectorStateMachines);
 	auto menuIoStatus = std::make_shared<MenuIoStatus>("Input/Output");
+	auto menuAxleCount = std::make_shared<MenuAxleCount>("Axle Count");
 	auto menuVersion = std::make_shared<MenuVersion>("Version");
 	auto menuConfigCode = std::make_shared<MenuConfigCode>("Config Code", cfg);
 	auto menuReset = std::make_shared<MenuReset>("Factory Reset", cfg);
@@ -885,6 +886,7 @@ std::shared_ptr<Menu> createAppMenu(DetectorConfiguration &cfg, DisplayLcd *lcd,
 	menuDiagnostics->addChild(menuVocabTest);
 	menuDiagnostics->addChild(menuDetectorState);
 	menuDiagnostics->addChild(menuIoStatus);
+	menuDiagnostics->addChild(menuAxleCount);
 	menuDiagnostics->addChild(menuMemoryStatus);
 	menuDiagnostics->addChild(menuVersion);
 	menuDiagnostics->addChild(menuConfigCode);

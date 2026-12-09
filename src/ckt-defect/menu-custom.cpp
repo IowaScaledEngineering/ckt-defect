@@ -6,6 +6,8 @@
 #include "vocab.h"
 #include "config-codec.h"
 #include "io.h"
+#include "axle.h"
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -1197,6 +1199,67 @@ MenuEvent MenuIoStatus::update()
 	snprintf(line3, sizeof(line3), "AUX:%c           BACK", charAux);
 	disp->gotoxy(0, 3);
 	disp->print(line3);
+
+	DisplayEvent ev;
+	if (getMenuInputEvent(&ev))
+	{
+		if (ev.type == DisplayEventType::KEY_PRESS)
+		{
+			switch (ev.keyNum)
+			{
+				case 4: // BACK
+					return MenuEvent::BACK;
+			}
+		}
+		else if (ev.type == DisplayEventType::KEY_RELEASE)
+		{
+			handleButtonRelease(ev.keyNum);
+		}
+	}
+
+	return MenuEvent::NOOP;
+}
+
+void MenuAxleCount::onEnter()
+{
+	Menu::onEnter();
+	disp->createCustomChar(1, SoftkeyInactive);
+	disp->createCustomChar(2, SoftkeyActive);
+}
+
+MenuEvent MenuAxleCount::update()
+{
+	disp->backlightOn();
+
+	// Line 0 (Row 0): Menu Name
+	disp->gotoxy(0, 0);
+	disp->print(menuName);
+
+	// Line 1 (Row 1): Track A: A1:○ A2:○    AX:   0
+	char charA1 = gpio_get_level(AXLE_A1) ? '\x02' : '\x01';
+	char charA2 = gpio_get_level(AXLE_A2) ? '\x02' : '\x01';
+	uint32_t countA = std::min<uint32_t>(axleGetCount(0), 9999U);
+
+	char line1[21];
+	snprintf(line1, sizeof(line1), "A1:%c A2:%c    AX:%4lu",
+		charA1, charA2, static_cast<unsigned long>(countA));
+	disp->gotoxy(0, 1);
+	disp->print(line1);
+
+	// Line 2 (Row 2): Track B: B1:○ B2:○    AX:   0
+	char charB1 = gpio_get_level(AXLE_B1) ? '\x02' : '\x01';
+	char charB2 = gpio_get_level(AXLE_B2) ? '\x02' : '\x01';
+	uint32_t countB = std::min<uint32_t>(axleGetCount(1), 9999U);
+
+	char line2[21];
+	snprintf(line2, sizeof(line2), "B1:%c B2:%c    AX:%4lu",
+		charB1, charB2, static_cast<unsigned long>(countB));
+	disp->gotoxy(0, 2);
+	disp->print(line2);
+
+	// Line 3 (Row 3): BACK button only
+	disp->gotoxy(0, 3);
+	disp->print("                BACK");
 
 	DisplayEvent ev;
 	if (getMenuInputEvent(&ev))
