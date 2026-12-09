@@ -26,8 +26,10 @@ LICENSE:
 #include "axle.h"
 
 static volatile uint32_t axleCount[NUM_TRACKS];
+static volatile uint32_t exitAxleCount[NUM_TRACKS];
 static volatile unsigned long firstAxleTime[NUM_TRACKS];
 static volatile unsigned long currentAxleTime[NUM_TRACKS];
+static volatile unsigned long lastExitAxleTime[NUM_TRACKS];
 static volatile unsigned long entranceDeltaMicros[NUM_TRACKS];
 static volatile unsigned long exitDeltaMicros[NUM_TRACKS];
 static volatile uint8_t direction[NUM_TRACKS];  // 1 = 1->2, 2 = 2->1, 0 (or anything else) = unknown
@@ -42,7 +44,7 @@ enum class AxleIsrState
 	COUNT_2,
 };
 
-volatile AxleIsrState axleIsrState[NUM_TRACKS] = { AxleIsrState::IDLE, AxleIsrState::IDLE };
+static volatile AxleIsrState axleIsrState[NUM_TRACKS] = { AxleIsrState::IDLE, AxleIsrState::IDLE };
 static portMUX_TYPE axleMux = portMUX_INITIALIZER_UNLOCKED;
 
 /*
@@ -58,152 +60,70 @@ static portMUX_TYPE axleMux = portMUX_INITIALIZER_UNLOCKED;
    The state machines will always end up stuck in either the COUNT_1 or
       COUNT_2 states.  axleReset() should be called to clean up once
       timeout is detected in the main loop and the information is read.
+
+   arg encodes (track << 1) | sensorIdx (0 = sensor 1, 1 = sensor 2) directly
+      in a pointer-sized integer so this IRAM_ATTR handler never reads Flash.
 */
 
-void IRAM_ATTR axle_A1_isr(void *arg)
+static constexpr uintptr_t encodeAxleIsrArg(uint32_t track, uint32_t sensorIdx)
 {
-	unsigned long time = micros();
-	portENTER_CRITICAL_ISR(&axleMux);
-	switch(axleIsrState[0])
-	{
-		case AxleIsrState::IDLE:
-			axleCount[0] = axleCount[0] + 1;
-			firstAxleTime[0] = time;
-			currentAxleTime[0] = time;
-			direction[0] = 1;
-			axleIsrState[0] = AxleIsrState::SPEED_1;
-			break;
-		#pragma GCC diagnostic push
-		#pragma GCC diagnostic ignored "-Wimplicit-fallthrough"
-		case AxleIsrState::SPEED_1:
-		case AxleIsrState::COUNT_1:
-		#pragma GCC diagnostic pop
-			if((time-currentAxleTime[0]) > minAxleTimeMicroseconds)
-			{
-				axleCount[0] = axleCount[0] + 1;
-				currentAxleTime[0] = time;
-			}
-			break;
-		case AxleIsrState::SPEED_2:
-			entranceDeltaMicros[0] = time - firstAxleTime[0];
-			axleIsrState[0] = AxleIsrState::COUNT_2;
-			break;
-		case AxleIsrState::COUNT_2:
-			exitDeltaMicros[0] = time - currentAxleTime[0];
-			break;
-		default:
-			axleIsrState[0] = AxleIsrState::IDLE;
-	}
-	portEXIT_CRITICAL_ISR(&axleMux);
+	return (static_cast<uintptr_t>(track) << 1) | static_cast<uintptr_t>(sensorIdx & 1u);
 }
 
-void IRAM_ATTR axle_A2_isr(void *arg)
+static void IRAM_ATTR axleIsrHandler(void *arg)
 {
-	unsigned long time = micros();
-	portENTER_CRITICAL_ISR(&axleMux);
-	switch(axleIsrState[0])
-	{
-		case AxleIsrState::IDLE:
-			axleCount[0] = axleCount[0] + 1;
-			firstAxleTime[0] = time;
-			currentAxleTime[0] = time;
-			direction[0] = 2;
-			axleIsrState[0] = AxleIsrState::SPEED_2;
-			break;
-		#pragma GCC diagnostic push
-		#pragma GCC diagnostic ignored "-Wimplicit-fallthrough"
-		case AxleIsrState::SPEED_2:
-		case AxleIsrState::COUNT_2:
-		#pragma GCC diagnostic pop
-			if((time-currentAxleTime[0]) > minAxleTimeMicroseconds)
-			{
-				axleCount[0] = axleCount[0] + 1;
-				currentAxleTime[0] = time;
-			}
-			break;
-		case AxleIsrState::SPEED_1:
-			entranceDeltaMicros[0] = time - firstAxleTime[0];
-			axleIsrState[0] = AxleIsrState::COUNT_1;
-			break;
-		case AxleIsrState::COUNT_1:
-			exitDeltaMicros[0] = time - currentAxleTime[0];
-			break;
-		default:
-			axleIsrState[0] = AxleIsrState::IDLE;
-	}
-	portEXIT_CRITICAL_ISR(&axleMux);
-}
+	const unsigned long time = micros();
+	const uintptr_t id = reinterpret_cast<uintptr_t>(arg);
+	const uint32_t track = static_cast<uint32_t>(id >> 1);
+	if (track >= NUM_TRACKS)
+		return;
 
-void IRAM_ATTR axle_B1_isr(void *arg)
-{
-	unsigned long time = micros();
-	portENTER_CRITICAL_ISR(&axleMux);
-	switch(axleIsrState[1])
-	{
-		case AxleIsrState::IDLE:
-			axleCount[1] = axleCount[1] + 1;
-			firstAxleTime[1] = time;
-			currentAxleTime[1] = time;
-			direction[1] = 1;
-			axleIsrState[1] = AxleIsrState::SPEED_1;
-			break;
-		#pragma GCC diagnostic push
-		#pragma GCC diagnostic ignored "-Wimplicit-fallthrough"
-		case AxleIsrState::SPEED_1:
-		case AxleIsrState::COUNT_1:
-		#pragma GCC diagnostic pop
-			if((time-currentAxleTime[1]) > minAxleTimeMicroseconds)
-			{
-				axleCount[1] = axleCount[1] + 1;
-				currentAxleTime[1] = time;
-			}
-			break;
-		case AxleIsrState::SPEED_2:
-			entranceDeltaMicros[1] = time - firstAxleTime[1];
-			axleIsrState[1] = AxleIsrState::COUNT_2;
-			break;
-		case AxleIsrState::COUNT_2:
-			exitDeltaMicros[1] = time - currentAxleTime[1];
-			break;
-		default:
-			axleIsrState[1] = AxleIsrState::IDLE;
-	}
-	portEXIT_CRITICAL_ISR(&axleMux);
-}
+	const bool isSensor1 = ((id & 1u) == 0u);
+	const AxleIsrState mySpeed    = isSensor1 ? AxleIsrState::SPEED_1 : AxleIsrState::SPEED_2;
+	const AxleIsrState myCount    = isSensor1 ? AxleIsrState::COUNT_1 : AxleIsrState::COUNT_2;
+	const AxleIsrState otherSpeed = isSensor1 ? AxleIsrState::SPEED_2 : AxleIsrState::SPEED_1;
+	const AxleIsrState otherCount = isSensor1 ? AxleIsrState::COUNT_2 : AxleIsrState::COUNT_1;
 
-void IRAM_ATTR axle_B2_isr(void *arg)
-{
-	unsigned long time = micros();
 	portENTER_CRITICAL_ISR(&axleMux);
-	switch(axleIsrState[1])
+	const AxleIsrState state = axleIsrState[track];
+	if (state == AxleIsrState::IDLE)
 	{
-		case AxleIsrState::IDLE:
-			axleCount[1] = axleCount[1] + 1;
-			firstAxleTime[1] = time;
-			currentAxleTime[1] = time;
-			direction[1] = 2;
-			axleIsrState[1] = AxleIsrState::SPEED_2;
-			break;
-		#pragma GCC diagnostic push
-		#pragma GCC diagnostic ignored "-Wimplicit-fallthrough"
-		case AxleIsrState::SPEED_2:
-		case AxleIsrState::COUNT_2:
-		#pragma GCC diagnostic pop
-			if((time-currentAxleTime[1]) > minAxleTimeMicroseconds)
-			{
-				axleCount[1] = axleCount[1] + 1;
-				currentAxleTime[1] = time;
-			}
-			break;
-		case AxleIsrState::SPEED_1:
-			entranceDeltaMicros[1] = time - firstAxleTime[1];
-			axleIsrState[1] = AxleIsrState::COUNT_1;
-			break;
-		case AxleIsrState::COUNT_1:
-			exitDeltaMicros[1] = time - currentAxleTime[1];
-			break;
-		default:
-			axleIsrState[1] = AxleIsrState::IDLE;
+		axleCount[track] = axleCount[track] + 1;
+		firstAxleTime[track] = time;
+		currentAxleTime[track] = time;
+		direction[track] = isSensor1 ? 1 : 2;
+		axleIsrState[track] = mySpeed;
+	}
+	else if (state == mySpeed || state == myCount)
+	{
+		if ((time - currentAxleTime[track]) > minAxleTimeMicroseconds)
+		{
+			axleCount[track] = axleCount[track] + 1;
+			currentAxleTime[track] = time;
+		}
+	}
+	else if (state == otherSpeed)
+	{
+		entranceDeltaMicros[track] = time - firstAxleTime[track];
+		exitDeltaMicros[track] = time - currentAxleTime[track];
+		exitAxleCount[track] = 1;
+		lastExitAxleTime[track] = time;
+		axleIsrState[track] = otherCount;
+	}
+	else if (state == otherCount)
+	{
+		// Guard against exit-sensor bounce and stray timeout glitches once all entered axles have exited
+		if (exitAxleCount[track] < axleCount[track] &&
+		    (time - lastExitAxleTime[track]) > minAxleTimeMicroseconds)
+		{
+			exitDeltaMicros[track] = time - currentAxleTime[track];
+			exitAxleCount[track] = exitAxleCount[track] + 1;
+			lastExitAxleTime[track] = time;
+		}
+	}
+	else
+	{
+		axleIsrState[track] = AxleIsrState::IDLE;
 	}
 	portEXIT_CRITICAL_ISR(&axleMux);
 }
@@ -216,10 +136,10 @@ void axleInit()
 	}
 
 	gpio_install_isr_service(0);
-	gpio_isr_handler_add(AXLE_A1, axle_A1_isr, NULL);
-	gpio_isr_handler_add(AXLE_A2, axle_A2_isr, NULL);
-	gpio_isr_handler_add(AXLE_B1, axle_B1_isr, NULL);
-	gpio_isr_handler_add(AXLE_B2, axle_B2_isr, NULL);
+	gpio_isr_handler_add(AXLE_A1, axleIsrHandler, reinterpret_cast<void*>(encodeAxleIsrArg(0, 0)));
+	gpio_isr_handler_add(AXLE_A2, axleIsrHandler, reinterpret_cast<void*>(encodeAxleIsrArg(0, 1)));
+	gpio_isr_handler_add(AXLE_B1, axleIsrHandler, reinterpret_cast<void*>(encodeAxleIsrArg(1, 0)));
+	gpio_isr_handler_add(AXLE_B2, axleIsrHandler, reinterpret_cast<void*>(encodeAxleIsrArg(1, 1)));
 }
 
 void axleSetMinAxleTime(uint32_t timeMicroseconds)
@@ -229,6 +149,8 @@ void axleSetMinAxleTime(uint32_t timeMicroseconds)
 
 uint32_t axleGetCount(uint32_t track)
 {
+	if (track >= NUM_TRACKS)
+		return 0;
 	return axleCount[track];
 }
 
@@ -236,26 +158,36 @@ uint32_t axleGetCount(uint32_t track)
 // On ESP32, unsigned long = uint32_t so these returns will be atomic
 unsigned long axleGetEntranceDeltaMicros(uint32_t track)
 {
+	if (track >= NUM_TRACKS)
+		return 0;
 	return entranceDeltaMicros[track];
 }
 
 unsigned long axleGetExitDeltaMicros(uint32_t track)
 {
+	if (track >= NUM_TRACKS)
+		return 0;
 	return exitDeltaMicros[track];
 }
 
 unsigned long axleGetFirstAxleTime(uint32_t track)
 {
+	if (track >= NUM_TRACKS)
+		return 0;
 	return firstAxleTime[track];
 }
 
 unsigned long axleGetLatestAxleTime(uint32_t track)
 {
+	if (track >= NUM_TRACKS)
+		return 0;
 	return currentAxleTime[track];
 }
 
 uint8_t axleGetDirection(uint32_t track)
 {
+	if (track >= NUM_TRACKS)
+		return 0;
 	return direction[track];
 }
 
@@ -266,8 +198,10 @@ void axleReset(uint32_t track)
 
 	portENTER_CRITICAL(&axleMux);
 	axleCount[track] = 0;
+	exitAxleCount[track] = 0;
 	firstAxleTime[track] = 0;
 	currentAxleTime[track] = 0;
+	lastExitAxleTime[track] = 0;
 	entranceDeltaMicros[track] = 0;
 	exitDeltaMicros[track] = 0;
 	direction[track] = 0;
