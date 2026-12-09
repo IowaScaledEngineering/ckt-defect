@@ -525,9 +525,9 @@ static void processSdCardDetect(DisplayLcd* lcd, bool& sdCardInserted, unsigned 
 
 void loop()
 {
-	DetectorConfiguration cfg;
-	MessageBundle trackMessages;
-	DataBundle data[NUM_TRACKS];
+	static DetectorConfiguration cfg;
+	static MessageBundle trackMessages;
+	static DataBundle data[NUM_TRACKS];
 	
 	DisplayLcd *lcd = new DisplayLcd();
 	bool displayPresent = true;  // Start assuming it's there so we don't take the refresh delay initially
@@ -537,23 +537,23 @@ void loop()
 	cfg.externalConfigPresent = false;
 	cfg.externalVocabPresent = false;
 
-	TemperatureManager temperatureMgr(&cfg);
+	static TemperatureManager temperatureMgr(&cfg);
 	unsigned long temperatureUpdateTime = millis();
 
 	bool sdCardInserted = (gpio_get_level(SDDET) == 0);
 	unsigned long sdDetectTime = millis();
 
-	std::array<IrStateMachine, 2> irStateMachines = {
+	static std::array<IrStateMachine, 2> irStateMachines = {
 		IrStateMachine(&cfg, &data[0]),
 		IrStateMachine(&cfg, &data[1])
 	};
 
-	std::array<AxleStateMachine, 2> axleStateMachines = {
+	static std::array<AxleStateMachine, 2> axleStateMachines = {
 		AxleStateMachine(&cfg, &data[0]),
 		AxleStateMachine(&cfg, &data[1])
 	};
 
-	std::array<DetectorStateMachine, 2> detectorStateMachines = {
+	static std::array<DetectorStateMachine, 2> detectorStateMachines = {
 		DetectorStateMachine(&cfg, &data[0], &trackMessages, 0),
 		DetectorStateMachine(&cfg, &data[1], &trackMessages, 1)
 	};
