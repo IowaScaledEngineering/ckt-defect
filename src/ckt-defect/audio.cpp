@@ -491,13 +491,16 @@ clrTestPoint(TP3);
 				else if(wavSound.wav->available() >= 2)
 				{
 					// Sound not done, more samples available
+setTestPoint(TP4);
 					timeoutStartTime = millis();
 					sampleValue = wavSound.wav->getNextSample();
 					if((millis() - timeoutStartTime) > 150)
 					{
 						// Getting the next sample took longer than 150ms (5760 bytes @ 44.1kHz = 130ms) so something is wrong (mostly likely the card was removed)
 						// Delay task for 1s to allow main loop to clean up
+clrTestPoint(TP4);
 						vTaskDelay(1000 / portTICK_PERIOD_MS);
+setTestPoint(TP4);
 					}
 
 					// --- Noise Generation & Pre-Volume Mix ---
@@ -542,6 +545,7 @@ clrTestPoint(TP3);
 
 					// Combine into 32 bit word (left & right)
 					outputValue = (sampleValue<<16) | (sampleValue & 0xffff);
+clrTestPoint(TP4);
 setTestPoint(TP0);
 					i2s_channel_write(i2s_tx_handle, &outputValue, 4, &bytesWritten, portMAX_DELAY);
 clrTestPoint(TP0);

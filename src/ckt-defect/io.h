@@ -21,6 +21,8 @@ LICENSE:
 
 #pragma once
 
+#include "driver/gpio.h"
+
 // Pins
 #define SDA          GPIO_NUM_15
 #define SCL          GPIO_NUM_16

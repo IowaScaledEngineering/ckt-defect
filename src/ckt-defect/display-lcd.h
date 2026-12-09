@@ -85,7 +85,7 @@ class DisplayLcd : public Display
 		void transmit(uint8_t data);
 		void transmitChar(char c);
 		uint8_t endTransmission(void);
-		void command(uint8_t cmd);
+		uint8_t command(uint8_t cmd);
 		void specialCommand(uint8_t cmd);
 		
 		// Hardware helper to write properties to I2C if conditions change

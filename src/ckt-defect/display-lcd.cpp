@@ -79,12 +79,12 @@ uint8_t DisplayLcd::endTransmission(void)
 	return _i2cPort->endTransmission();
 }
 
-void DisplayLcd::command(uint8_t cmd)
+uint8_t DisplayLcd::command(uint8_t cmd)
 {
 	beginTransmission();
 	transmit(SETTING_COMMAND); // Put LCD into setting mode
 	transmit(cmd);             // Send the command code
-	endTransmission();
+	return endTransmission();
 }
 
 void DisplayLcd::specialCommand(uint8_t cmd)
@@ -97,16 +97,31 @@ void DisplayLcd::specialCommand(uint8_t cmd)
 
 void DisplayLcd::clear(void)
 {
-	// Force immediate physical clear
-	command(CLEAR_COMMAND);
-	delay(5); // Extra delay after a screen clear
-
-	// Clear local cache and reset position tracking
-	for (int r = 0; r < LCD_ROWS; ++r) {
+	// Skip hardware clear and 5 ms settle delay if cached screen is already blank
+	bool alreadyBlank = true;
+	for (int r = 0; r < LCD_ROWS && alreadyBlank; ++r) {
 		for (int c = 0; c < LCD_COLS; ++c) {
-			_cache[r][c] = ' ';
+			if (_cache[r][c] != ' ') {
+				alreadyBlank = false;
+				break;
+			}
 		}
 	}
+
+	if (!alreadyBlank) {
+		// Force immediate physical clear; skip 5 ms settle delay if LCD is disconnected (NACK)
+		if (command(CLEAR_COMMAND) == 0) {
+			delay(5);
+		}
+
+		// Clear local cache
+		for (int r = 0; r < LCD_ROWS; ++r) {
+			for (int c = 0; c < LCD_COLS; ++c) {
+				_cache[r][c] = ' ';
+			}
+		}
+	}
+
 	_cursorX = 0;
 	_cursorY = 0;
 }
@@ -122,8 +137,9 @@ void DisplayLcd::refresh(void)
 	syncBacklightHardware();
 
 	// 2. Clear the physical screen hardware and reset hardware position
-	command(CLEAR_COMMAND);
-	delay(5); // Settle time for a screen clear
+	if (command(CLEAR_COMMAND) == 0) {
+		delay(5); // Settle time for a screen clear
+	}
 
 	// Re-upload any custom characters to CGRAM
 	for (uint8_t loc = 0; loc < 8; ++loc)

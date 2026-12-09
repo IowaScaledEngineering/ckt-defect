@@ -20,6 +20,7 @@ LICENSE:
 *************************************************************************/
 
 #include <cstring>
+#include "io.h"
 #include "sound.h"
 
 static const int16_t sineWave[8] = {0, 12539, 23170, 30273, 32767, 30273, 23170, 12539};
@@ -193,7 +194,10 @@ int16_t SdSound::getNextSample(void)
 		size_t bytesToRead = (unreadInFile < space) ? unreadInFile : space;
 		UINT bytesRead = 0;
 
-		if (f_read(&sharedWavFile, sharedFileBuffer + buffered, bytesToRead, &bytesRead) == FR_OK && bytesRead > 0)
+setTestPoint(TP5);
+		FRESULT readRes = f_read(&sharedWavFile, sharedFileBuffer + buffered, bytesToRead, &bytesRead);
+clrTestPoint(TP5);
+		if (readRes == FR_OK && bytesRead > 0)
 		{
 			fileBufferLength = buffered + bytesRead;
 		}
