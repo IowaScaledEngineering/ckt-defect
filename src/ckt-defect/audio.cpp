@@ -33,9 +33,14 @@ LICENSE:
 #include "audio.h"
 
 // Frames per I2S DMA buffer
-#define I2S_NFRAMES   240
+#define I2S_NFRAMES      240
 // Number of I2S DMA buffers
-#define I2S_NBUFFERS    6
+#define I2S_NBUFFERS       6
+// Frames written per batched i2s_channel_write() call (half a DMA buffer = 7.5 ms @ 16 kHz)
+#define I2S_BATCH_FRAMES 120
+
+static uint32_t txBatch[I2S_BATCH_FRAMES];
+static const uint32_t zeroBatch[I2S_BATCH_FRAMES] = {};
 
 static i2s_chan_handle_t i2s_tx_handle = NULL;
 static std::atomic<bool> i2sEnabled{false};
@@ -153,33 +158,54 @@ static const uint16_t noiseLevels[] = {
 		10000    // 10
 };
 
-// --- 4th Order High-Pass Filter (375 Hz @ 16 kHz) ---
-struct Biquad {
-	float b0, b1, b2, a1, a2;
-	float x1 = 0.0f, x2 = 0.0f;
-	float y1 = 0.0f, y2 = 0.0f;
+// --- Fixed-Point Q24 4th Order High-Pass Filter (375 Hz @ 16 kHz) ---
+// Coefficients are scaled by 2^24; filter state is maintained in Q8 (sample * 256)
+// for sub-LSB accuracy with zero soft-float instructions on ESP32-S2.
+struct BiquadQ24 {
+	int32_t b0, b1, b2, a1, a2;
+	int32_t x1 = 0, x2 = 0;
+	int32_t y1 = 0, y2 = 0;
 
-	float process(float input) {
-		float output = b0 * input + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+	int32_t processQ8(int32_t inputQ8) {
+		int64_t acc = static_cast<int64_t>(b0) * inputQ8
+		            + static_cast<int64_t>(b1) * x1
+		            + static_cast<int64_t>(b2) * x2
+		            - static_cast<int64_t>(a1) * y1
+		            - static_cast<int64_t>(a2) * y2;
+		int32_t outputQ8 = static_cast<int32_t>(acc >> 24);
 		x2 = x1;
-		x1 = input;
+		x1 = inputQ8;
 		y2 = y1;
-		y1 = output;
-		return output;
+		y1 = outputQ8;
+		return outputQ8;
 	}
 };
 
 struct HighPass4thOrder {
-	// Coefficients calculated for 4th-order High-Pass Butterworth (Fc=375Hz, Fs=16000Hz)
-	Biquad stage1 = { 0.832960f, -1.665920f, 0.832960f, -1.570583f, 0.761259f };
-	Biquad stage2 = { 0.895584f, -1.791168f, 0.895584f, -1.688663f, 0.893674f };
+	// Q24 coefficients for 4th-order High-Pass Butterworth (Fc=375Hz, Fs=16000Hz)
+	// Stage 1: b0=0.832960, b1=-1.665920, b2=0.832960, a1=-1.570583, a2=0.761259
+	// Stage 2: b0=0.895584, b1=-1.791168, b2=0.895584, a1=-1.688663, a2=0.893674
+	BiquadQ24 stage1 = { 13974750, -27949500, 13974750, -26350009, 12771808 };
+	BiquadQ24 stage2 = { 15025406, -30050812, 15025406, -28331064, 14993361 };
 
-	float process(float input) {
-		return stage2.process(stage1.process(input));
+	int32_t processQ8(int32_t inputQ8) {
+		return stage2.processQ8(stage1.processQ8(inputQ8));
 	}
 };
 
 static HighPass4thOrder noiseFilter;
+
+// Fast lock-free xorshift32 PRNG for audioPump noise generation (replaces mutex-locked rand())
+static uint32_t noiseRngState = 0x9E3779B9u;
+static inline uint32_t nextNoiseRand(void)
+{
+	uint32_t x = noiseRngState;
+	x ^= x << 13;
+	x ^= x >> 17;
+	x ^= x << 5;
+	noiseRngState = x;
+	return x;
+}
 
 using AudioCallback = void (*)(void);
 static std::atomic<uint32_t> audioPttDelayMillis{0};
@@ -375,15 +401,14 @@ void audioProcessVolume(void)
 
 static void audioPump(void *args)
 {
-	int16_t sampleValue;
 	size_t bytesWritten;
 	i2s_std_clk_config_t clk_cfg;
-	uint32_t outputValue;
 	WavSound wavSound;
 	uint32_t oldSampleRate = 0;
 	uint32_t flushCount = 0;
 	unsigned long timeoutStartTime = 0;
 	unsigned long pttStartTime = 0;
+	bool rtsPositive = true;
 
 	playerState.store(PLAYER_RESET, std::memory_order_release);
 
@@ -490,65 +515,83 @@ clrTestPoint(TP3);
 				}
 				else if(wavSound.wav->available() >= 2)
 				{
-					// Sound not done, more samples available
+					// Fill up to I2S_BATCH_FRAMES stereo frames using fixed-point DSP, then write once
 setTestPoint(TP4);
+					const uint8_t noiseStep = audioNoiseStep.load(std::memory_order_relaxed);
+					const uint8_t popcornStep = audioPopcornStep.load(std::memory_order_relaxed);
+					const bool noiseActive = (noiseStep > 0) || (popcornStep > 0);
+					const int32_t whiteGainQ15 = (noiseStep > 0)
+						? static_cast<int32_t>((static_cast<int64_t>(noiseLevels[noiseStep]) * 32768LL + 25000LL) / 50000LL)
+						: 0;
+					const int32_t rtsAmpQ8 = (popcornStep > 0)
+						? static_cast<int32_t>((static_cast<int64_t>(noiseLevels[popcornStep]) * 32768LL * 256LL + 5000LL) / 10000LL)
+						: 0;
+					uint32_t currentFs = wavSound.wav->getSampleRate();
+					if (0 == currentFs)
+						currentFs = 16000;
+					const uint32_t rtsThreshold = (popcornStep > 0)
+						? static_cast<uint32_t>((20ULL << 32) / currentFs)
+						: 0;
+					const uint16_t curVolume = audioVolume.load(std::memory_order_relaxed);
+					const int32_t volQ15 = static_cast<int32_t>(
+						(static_cast<int64_t>(curVolume) * 32768LL + 5000LL) / volumeLevels[VOL_STEP_NOM]);
+
 					timeoutStartTime = millis();
-					sampleValue = wavSound.wav->getNextSample();
-					if((millis() - timeoutStartTime) > 150)
+					size_t batchFrames = 0;
+					while(batchFrames < I2S_BATCH_FRAMES && wavSound.wav->available() >= 2)
 					{
-						// Getting the next sample took longer than 150ms (5760 bytes @ 44.1kHz = 130ms) so something is wrong (mostly likely the card was removed)
-						// Delay task for 1s to allow main loop to clean up
-clrTestPoint(TP4);
-						vTaskDelay(1000 / portTICK_PERIOD_MS);
-setTestPoint(TP4);
-					}
+						int32_t mixedValue = wavSound.wav->getNextSample();
 
-					// --- Noise Generation & Pre-Volume Mix ---
-					int32_t mixedValue = sampleValue;
-					uint8_t noiseStep = audioNoiseStep.load(std::memory_order_relaxed);
-					uint8_t popcornStep = audioPopcornStep.load(std::memory_order_relaxed);
-					if((noiseStep > 0) || (popcornStep > 0))
-					{
-						// Raw white noise scaled by audioNoiseStep level
-						float rawNoise = (float)((rand() % 65536) - 32768) * 0.2f;
-						float scaledWhiteNoise = rawNoise * (noiseLevels[noiseStep] / (float)volumeLevels[VOL_STEP_NOM]);
-
-						// RTS (Random Telegraph Signal) Noise Generation scaled by audioPopcornStep level
-						static float rtsState = 1.0f;
-
-						// Target ~20 pops/transitions per second adaptive to active sample rate
-						uint32_t currentFs = (wavSound.wav && wavSound.wav->getSampleRate()) ? wavSound.wav->getSampleRate() : 16000;
-						float pTransition = 20.0f / (float)currentFs;
-
-						if (((float)rand() / (float)RAND_MAX) < pTransition)
+						if(noiseActive)
 						{
-							rtsState = -rtsState; // Discrete state toggle (+1.0 / -1.0)
+							int32_t scaledWhiteQ8 = 0;
+							if(whiteGainQ15 > 0)
+							{
+								int32_t rawWhite = static_cast<int32_t>(nextNoiseRand() & 0xFFFFu) - 32768;
+								scaledWhiteQ8 = (rawWhite * whiteGainQ15) >> 7;
+							}
+
+							int32_t scaledRtsQ8 = 0;
+							if(rtsAmpQ8 > 0)
+							{
+								if(nextNoiseRand() < rtsThreshold)
+								{
+									rtsPositive = !rtsPositive;
+								}
+								scaledRtsQ8 = rtsPositive ? rtsAmpQ8 : -rtsAmpQ8;
+							}
+
+							mixedValue += (noiseFilter.processQ8(scaledWhiteQ8 + scaledRtsQ8) >> 8);
 						}
 
-						float scaledRtsNoise = (rtsState * 32768.0f) * (noiseLevels[popcornStep] / (float)volumeLevels[VOL_STEP_NOM]);
+						// Apply main audio volume scaling in fixed-point Q15 (64-bit intermediate, no division)
+						int64_t adjustedValue = (static_cast<int64_t>(mixedValue) * volQ15) >> 15;
+						int16_t outSample;
+						if(adjustedValue > 32767)
+							outSample = 32767;
+						else if(adjustedValue < -32768)
+							outSample = -32768;
+						else
+							outSample = static_cast<int16_t>(adjustedValue);
 
-						// Add scaled noise sources together and pass through High-Pass Filter
-						float filteredNoise = noiseFilter.process(scaledWhiteNoise + scaledRtsNoise);
+						uint16_t uSample = static_cast<uint16_t>(outSample);
+						txBatch[batchFrames++] = (static_cast<uint32_t>(uSample) << 16) | uSample;
+					}
+clrTestPoint(TP4);
 
-						mixedValue += (int32_t)filteredNoise;
+					if((millis() - timeoutStartTime) > 150)
+					{
+						// Filling a batch took longer than 150ms (5760 bytes @ 44.1kHz = 130ms) so something is wrong (mostly likely the card was removed)
+						// Delay task for 1s to allow main loop to clean up
+						vTaskDelay(1000 / portTICK_PERIOD_MS);
 					}
 
-					// Apply main audio volume calculation on the mixed sample (64-bit to prevent signed overflow)
-					uint16_t curVolume = audioVolume.load(std::memory_order_relaxed);
-					int64_t adjustedValue = (static_cast<int64_t>(mixedValue) * curVolume) / volumeLevels[VOL_STEP_NOM];
-					if(adjustedValue > 32767)
-						sampleValue = 32767;
-					else if(adjustedValue < -32768)
-						sampleValue = -32768;
-					else
-						sampleValue = (int16_t)adjustedValue;
-
-					// Combine into 32 bit word (left & right)
-					outputValue = (sampleValue<<16) | (sampleValue & 0xffff);
-clrTestPoint(TP4);
+					if(batchFrames > 0)
+					{
 setTestPoint(TP0);
-					i2s_channel_write(i2s_tx_handle, &outputValue, 4, &bytesWritten, portMAX_DELAY);
+						i2s_channel_write(i2s_tx_handle, txBatch, batchFrames * sizeof(uint32_t), &bytesWritten, portMAX_DELAY);
 clrTestPoint(TP0);
+					}
 				}
 				else
 				{
@@ -575,11 +618,12 @@ clrTestPoint(TP0);
 				// Intentional fall through so we attempt one flush
 			case PLAYER_FLUSHING:
 				#pragma GCC diagnostic pop
-				outputValue = 0;
 				while(i2sEnabled.load(std::memory_order_acquire) && flushCount < dmaBufferSize)
 				{
-					i2s_channel_write(i2s_tx_handle, &outputValue, sizeof(outputValue), &bytesWritten, portMAX_DELAY);
-					flushCount += sizeof(outputValue);
+					size_t remaining = dmaBufferSize - flushCount;
+					size_t chunkBytes = (remaining < sizeof(zeroBatch)) ? remaining : sizeof(zeroBatch);
+					i2s_channel_write(i2s_tx_handle, zeroBatch, chunkBytes, &bytesWritten, portMAX_DELAY);
+					flushCount += chunkBytes;
 				}
 				playerState.store(PLAYER_RESET, std::memory_order_release);
 				break;
