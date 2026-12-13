@@ -444,12 +444,10 @@ void saveConfiguration(DetectorConfiguration* cfg)
 		preferences.putBool("talkDefOnly", cfg->talkOnDefectOnly);
 
 	// Exit Config
-	uint8_t safeOrdinalId = (cfg->ordinalTypeId >= ordinalStrings.size() || cfg->ordinalTypeId >= ordinalTypes.size())
-		? ORDINAL_TYPE_ID_DEFAULT
-		: cfg->ordinalTypeId;
-	cfg->ordinalTypeId = safeOrdinalId;
-	if(safeOrdinalId != preferences.getUChar("ordTypeId", ~safeOrdinalId))
-		preferences.putUChar("ordTypeId", safeOrdinalId);
+	if(cfg->ordinalTypeId >= ordinalStrings.size() || cfg->ordinalTypeId >= ordinalTypes.size())
+		cfg->ordinalTypeId = ORDINAL_TYPE_ID_DEFAULT;
+	if(cfg->ordinalTypeId != preferences.getUChar("ordTypeId", ~cfg->ordinalTypeId))
+		preferences.putUChar("ordTypeId", cfg->ordinalTypeId);
 
 	if(!cfg->externalMaxDefectsPresent)
 	{

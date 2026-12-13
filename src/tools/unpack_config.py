@@ -9,6 +9,7 @@ Usage:
 
 import sys
 import os
+import re
 import argparse
 import json
 import yaml
@@ -22,7 +23,7 @@ CROCKFORD_MAP['I'] = 1
 CROCKFORD_MAP['L'] = 1
 
 def decode_base32(code_str: str) -> bytes:
-    clean = code_str.upper().replace("-", "").replace(" ", "")
+    clean = re.sub(r"[\s-]+", "", code_str.upper())
     buffer = 0
     bits_left = 0
     out = bytearray()
@@ -133,6 +134,16 @@ def unpack_config(code_str: str, schema_dir=DEFAULT_SCHEMA_DIR):
             val = raw_val - offset
 
         config_data[name] = val
+
+    # Verify trailing payload flush bits are zero and exact byte length was consumed
+    if reader.bit_offset != 0:
+        flush_bits = 8 - reader.bit_offset
+        if reader.read_bits(flush_bits) != 0:
+            raise ValueError("Invalid payload padding (non-zero flush bits before CRC).")
+    if reader.byte_idx != len(payload):
+        raise ValueError(
+            f"Unexpected trailing payload bytes ({len(payload) - reader.byte_idx} extra byte(s))."
+        )
 
     return config_data, schema
 

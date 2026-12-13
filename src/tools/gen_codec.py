@@ -8,7 +8,7 @@ Reads:
 
 Generates:
   - tools/schemas/schema_v<VERSION>.yaml (Machine-readable schema definition)
-  - ckt-defect/config_codec.h (C++ firmware bitstream serializer & static_assert bounds guards)
+  - ckt-defect/config-codec.h (C++ firmware bitstream serializer & static_assert bounds guards)
 """
 
 import os
@@ -32,6 +32,8 @@ def parse_configuration_h(path):
     if not m_ver:
         raise ValueError("Could not find #define CONFIG_SCHEMA_VERSION in configuration.h")
     schema_version = int(m_ver.group(1))
+    if not (0 <= schema_version < 64):
+        raise ValueError(f"CONFIG_SCHEMA_VERSION ({schema_version}) must fit in 6 bits (0..63)")
 
     # 2. Extract Numerical Limits
     limits = {}
@@ -131,13 +133,19 @@ def parse_configuration_h(path):
         elif "string" in annotations or annotations.get("type") == "string" or "vocab" in annotations:
             field_info["encoding"] = "string"
             m_s_bits = re.search(r"\d+", str(annotations.get("string", annotations.get("bits", 8))))
-            field_info["bits"] = int(m_s_bits.group(0)) if m_s_bits else 8
+            s_bits = int(m_s_bits.group(0)) if m_s_bits else 8
+            if not (1 <= s_bits <= 32):
+                raise ValueError(f"Invalid @string bit width on {name_str}: {s_bits} (expected 1..32)")
+            field_info["bits"] = s_bits
         elif "bits" in annotations:
             field_info["encoding"] = "bits"
             m_bits = re.search(r"\d+", annotations["bits"])
             if not m_bits:
                 raise ValueError(f"Invalid @bits annotation on {name_str}: {annotations['bits']}")
-            field_info["bits"] = int(m_bits.group(0))
+            b_val = int(m_bits.group(0))
+            if not (1 <= b_val <= 32):
+                raise ValueError(f"Invalid @bits width on {name_str}: {b_val} (expected 1..32)")
+            field_info["bits"] = b_val
         else:
             # If not annotated and not marked volatile, report warning/error
             raise ValueError(f"Field '{name_str}' in DetectorConfiguration lacks packing annotation (@bits or @type: varint)")
@@ -157,15 +165,35 @@ def verify_nvm_coverage(cpp_path, fields):
 
     # Find saveConfiguration function
     m_save = re.search(r"void\s+saveConfiguration\s*\([^)]*\)\s*\{([^}]+(?:\}[^}]+)*?)\n\}", cpp_content)
-    save_body = m_save.group(1) if m_save else cpp_content
+    if not m_save:
+        raise RuntimeError(f"[FATAL] Could not locate saveConfiguration() in {cpp_path}!")
+    save_body = m_save.group(1)
 
-    # Extract all cfg->fieldName in preferences.put* calls
+    # Strip // line comments and /* ... */ block comments before scanning preferences.put* calls
+    save_body_clean = re.sub(r"/\*.*?\*/", "", save_body, flags=re.DOTALL)
+    save_body_clean = re.sub(r"//[^\n]*", "", save_body_clean)
+
+    # Inspect EVERY preferences.put* call in saveConfiguration() so local-variable aliases cannot bypass coverage.
     # Examples: preferences.putUChar("vol", cfg->volumeStep);
     #           preferences.putUChar(key.c_str(), cfg->trackNameId[i]);
     #           preferences.putString("vocab", cfg->vocabSelected.c_str());
     nvm_fields = set()
-    for m in re.finditer(r"preferences\.put[A-Za-z]+\s*\(\s*[^,]+,\s*cfg->([a-zA-Z0-9_]+)", save_body):
-        nvm_fields.add(m.group(1))
+    unmapped_calls = []
+    for m in re.finditer(r"preferences\.(put[A-Za-z]+)\s*\(\s*([^,]+),\s*([^;]+?)\s*\)\s*;", save_body_clean):
+        put_fn, key_expr, val_expr = m.group(1), m.group(2).strip(), m.group(3).strip()
+        m_cfg = re.match(r"^cfg->([a-zA-Z0-9_]+)", val_expr)
+        if m_cfg:
+            nvm_fields.add(m_cfg.group(1))
+        else:
+            unmapped_calls.append(f"preferences.{put_fn}({key_expr}, {val_expr})")
+
+    if unmapped_calls:
+        raise RuntimeError(
+            "[FATAL] NVM Coverage Verification Failed!\n"
+            "The following preferences.put* calls in saveConfiguration() do not reference cfg->field directly:\n"
+            + "\n".join(f"  {c}" for c in unmapped_calls)
+            + "\nPass cfg->field directly so every persisted NVS key is verified against the packing schema."
+        )
 
     packed_field_names = {f["name"] for f in fields}
 
