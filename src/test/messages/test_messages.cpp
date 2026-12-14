@@ -587,6 +587,63 @@ int main() {
 		transformMessage("#milepost:4.2", mpOut, mpCfg, rd, 0, false, &mb);
 		assertLength(mpOut == "9999.90", "#milepost:4.2 scales 9999.9 to '9999.90'", mpOut, "9999.90");
 
+		// Audit 1.4: #milepost:W.6 for mileposts >= 2147.5 (21475) should keep all 6 decimal digits
+		mpCfg.milepost = 21475;
+		transformMessage("#milepost:4.6", mpOut, mpCfg, rd, 0, false, &mb);
+		assertLength(mpOut == "2147.500000", "#milepost:4.6 keeps 6 decimal digits for 2147.5", mpOut, "2147.500000");
+
+		mpCfg.milepost = 99999;
+		transformMessage("#milepost:4.6", mpOut, mpCfg, rd, 0, false, &mb);
+		assertLength(mpOut == "9999.900000", "#milepost:4.6 keeps 6 decimal digits for 9999.9", mpOut, "9999.900000");
+
+		transformMessage("#milepost:0.6", mpOut, mpCfg, rd, 0, true, &mb);
+		assertLength(mpOut == "9 9 9 9 . 9 0 0 0 0 0", "#milepost:0.6 spoken keeps 6 decimal digits for 9999.9",
+		             mpOut, "9 9 9 9 . 9 0 0 0 0 0");
+
+		transformMessage("#milepost:-6.6", mpOut, mpCfg, rd, 0, false, &mb);
+		assertLength(mpOut == "9999.900000  ", "#milepost:-6.6 left-aligns and keeps 6 decimal digits for 9999.9",
+		             mpOut, "9999.900000  ");
+
+		// Audit 3.1: #track bounds check, stable_sort on equal axleRate, getUniqueWords #tooslow fallback
+		std::string oobTrackOut;
+		transformMessage("#track", oobTrackOut, dcfg, rd, 99, false, &mb);
+		assertLength(oobTrackOut == "", "#track with out-of-range trackNum returns empty safely", oobTrackOut, "");
+
+		DetectorConfiguration tieCfg{};
+		tieCfg.externalMessagesPresent = true;
+		MessageBundle tieBundle;
+		tieBundle.defects.push_back({"first", "", "", 100});
+		tieBundle.defects.push_back({"second", "", "", 100});
+		tieBundle.defects.push_back({"third", "", "", 100});
+		updateMessages(tieBundle, tieCfg);
+		bool preservedOrder = (tieBundle.defects.size() == 3 &&
+		                       tieBundle.defects[0].alertMsg == "first" &&
+		                       tieBundle.defects[1].alertMsg == "second" &&
+		                       tieBundle.defects[2].alertMsg == "third");
+		assertLength(preservedOrder, "updateMessages() preserves order of equal-rate defects via stable_sort",
+		             preservedOrder ? "first,second,third" : "reordered", "first,second,third");
+
+		DetectorConfiguration slowVocabCfg{};
+		MessageBundle slowVocabBundle;
+		slowVocabBundle.exitCleanMsg = "#track no defects #tooslow[speed #speed]";
+		slowVocabBundle.tooSlowMsg = "";
+		std::vector<std::string> slowWords = getUniqueWords(slowVocabBundle, slowVocabCfg);
+		bool hasTrain = (std::find(slowWords.begin(), slowWords.end(), "train") != slowWords.end());
+		bool hasSlow = (std::find(slowWords.begin(), slowWords.end(), "slow") != slowWords.end());
+		assertLength(hasTrain && hasSlow,
+		             "getUniqueWords() includes fallback 'train' and 'slow' when #tooslow used with empty tooSlowMsg",
+		             std::string("train=") + (hasTrain ? "1" : "0") + ",slow=" + (hasSlow ? "1" : "0"),
+		             "train=1,slow=1");
+
+		MessageBundle noSlowTokenBundle;
+		noSlowTokenBundle.exitCleanMsg = "#track no defects";
+		noSlowTokenBundle.tooSlowMsg = "";
+		std::vector<std::string> noSlowWords = getUniqueWords(noSlowTokenBundle, slowVocabCfg);
+		bool omitsSlow = (std::find(noSlowWords.begin(), noSlowWords.end(), "slow") == noSlowWords.end());
+		assertLength(omitsSlow,
+		             "getUniqueWords() omits 'slow' when neither tooSlowMsg nor #tooslow is used",
+		             omitsSlow ? "omitted" : "present", "omitted");
+
 		// Verify High Load / Wide Load detailMsg includes "near " when axleEnable=true
 		DetectorConfiguration loadCfg{};
 		loadCfg.ordinalTypeId = 2; // "#ord alarm"

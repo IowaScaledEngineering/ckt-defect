@@ -775,6 +775,11 @@ void freezeOnError(DisplayLcd* lcd, int lineNum, const std::string& errTitle, co
 
 bool loadExternalConfigFile(const char* filepath, DetectorConfiguration& cfg, MessageBundle& msgs, DisplayLcd* lcd)
 {
+	if (!filepath || filepath[0] == '\0')
+	{
+		return false;
+	}
+
 	// Allocate FIL and line reader on the heap to avoid overflowing loopTask's stack
 	auto fp = std::make_unique<FIL>();
 	FRESULT fr = f_open(fp.get(), filepath, FA_READ);
@@ -786,7 +791,10 @@ bool loadExternalConfigFile(const char* filepath, DetectorConfiguration& cfg, Me
 
 	if (fr != FR_OK)
 	{
-		// File not present on SD card; normal condition
+		if (fr != FR_NO_FILE && fr != FR_NO_PATH)
+		{
+			Serial.printf("Error opening %s (FRESULT=%d)\n", filepath, static_cast<int>(fr));
+		}
 		return false;
 	}
 

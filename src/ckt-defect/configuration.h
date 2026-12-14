@@ -99,116 +99,118 @@ LICENSE:
 //                 ├── YES ──> Use `@bits: N` where N = ceil(log2(MAX + 1))
 //                 └── NO  ──> Use `@type: varint` (open-ended 0 to millions)
 //
-// TOTAL BIT BUDGET:
-//   Combined bit sum MUST NOT exceed 300 bits (60 Base32 characters) to fit
-//   across 3 lines of the 20x4 LCD display.
+// BITSTREAM FOOTPRINT:
+//   MenuConfigCode paginates codes across 60-character (3x20) LCD screens
+//   automatically; keep encodings compact so typical configs stay on 1-2 pages.
+//   NOTE: Avoid brace initializers ('{}') inside struct DetectorConfiguration
+//   because gen_codec.py parses the struct body up to the closing '};'.
 // ============================================================================
 struct DetectorConfiguration {
 	// Audio & Display
-	uint8_t                  volumeStep;                          // @bits: 5
-	uint8_t                  noiseStep;                           // @bits: 4
-	uint8_t                  pttDelay;                            // @bits: 5 (Units = deciseconds)
-	uint8_t                  popcornStep;                         // @bits: 4
-	uint8_t                  lcdBrightness;                       // @bits: 8
+	uint8_t                  volumeStep = 0;                      // @bits: 5
+	uint8_t                  noiseStep = 0;                       // @bits: 4
+	uint8_t                  pttDelay = 0;                        // @bits: 5 (Units = deciseconds)
+	uint8_t                  popcornStep = 0;                     // @bits: 4
+	uint8_t                  lcdBrightness = 0;                   // @bits: 8
 
 	// Milepost & Tracks
-	bool                     milepostEnable;                      // Enable for built-in messages
-	bool                     milepostDisplay;                     // Enable for homescreen display
-	uint32_t                 milepost;                            // @bits: 17 (Units = decimiles)
-	bool                     trackNameEnable;                     // Enable for built-in messages
+	bool                     milepostEnable = false;              // Enable for built-in messages
+	bool                     milepostDisplay = false;             // Enable for homescreen display
+	uint32_t                 milepost = 0;                        // @bits: 17 (Units = decimiles)
+	bool                     trackNameEnable = false;             // Enable for built-in messages
 	uint8_t                  trackNameId[NUM_TRACKS];             // @bits: 3
 	std::string              trackName[NUM_TRACKS];               // Volatile value, not stored in NVM
 
 	// Direction & Rail
-	bool                     directionEnable;                     // Enable for built-in messages
-	uint8_t                  direction1NameId;                    // @bits: 3
-	uint8_t                  direction2NameId;                    // @bits: 3
+	bool                     directionEnable = false;             // Enable for built-in messages
+	uint8_t                  direction1NameId = 0;                // @bits: 3
+	uint8_t                  direction2NameId = 0;                // @bits: 3
 	std::string              direction1Name;                      // Volatile value, not stored in NVM
 	std::string              direction2Name;                      // Volatile value, not stored in NVM
-	bool                     triggerDirection1Only;
-	bool                     triggerDirection2Only;
-	bool                     railNameEnable;                      // Enable for built-in messages
-	uint8_t                  railNameId;                          // @bits: 2
+	bool                     triggerDirection1Only = false;
+	bool                     triggerDirection2Only = false;
+	bool                     railNameEnable = false;              // Enable for built-in messages
+	uint8_t                  railNameId = 0;                      // @bits: 2
 	std::string              railName;                            // Volatile value, not stored in NVM
 
 	// Axles	
-	bool                     axleEnable;                          // Enable for built-in messages
-	uint16_t                 entranceAxles;                       // @bits: 4
-	uint16_t                 minAxles;                            // @bits: 7
+	bool                     axleEnable = false;                  // Enable for built-in messages
+	uint16_t                 entranceAxles = 0;                   // @bits: 4
+	uint16_t                 minAxles = 0;                        // @bits: 7
 	
 	// Speed
-	bool                     speedEnable;                         // Enable for built-in messages
-	bool                     speedUnitsMph;                       // True = mph, False = kph
-	bool                     speedTypeEnter;                      // True = entrance speed, False = exit speed
-	uint8_t                  minSpeed;                            // @bits: 6
-	uint16_t                 speedScale;                          // @bits: 14 (Units = deciscale)
-	bool                     tooSlowInExitMsg;                    // True = in exit message, False = standalone message
+	bool                     speedEnable = false;                 // Enable for built-in messages
+	bool                     speedUnitsMph = false;               // True = mph, False = kph
+	bool                     speedTypeEnter = false;              // True = entrance speed, False = exit speed
+	uint8_t                  minSpeed = 0;                        // @bits: 6
+	uint16_t                 speedScale = 0;                      // @bits: 14 (Units = deciscale)
+	bool                     tooSlowInExitMsg = false;            // True = in exit message, False = standalone message
 
 	// Length
-	bool                     lengthEnable;                        // Enable for built-in messages
+	bool                     lengthEnable = false;                // Enable for built-in messages
 
 	// Other
-	uint8_t                  detectorTimeout;                     // @bits: 5 (Units = seconds)
-	uint8_t                  summaryDisplayTime;                  // @bits: 6 (Units = seconds)
-	uint8_t                  msgRepeatTimeout;                    // @bits: 6 (Units = seconds)
+	uint8_t                  detectorTimeout = 0;                 // @bits: 5 (Units = seconds)
+	uint8_t                  summaryDisplayTime = 0;              // @bits: 6 (Units = seconds)
+	uint8_t                  msgRepeatTimeout = 0;                // @bits: 6 (Units = seconds)
 
 	// Temperature
-	bool                     temperatureEnable;                   // Enable for built-in messages
-	bool                     temperatureDisplay;                  // Enable for homescreen display
-	bool                     temperatureReal;
-	bool                     temperatureUnitsF;
-	float                    minTemperatureC;                     // @bits: 8, @offset: 100
-	float                    maxTemperatureC;                     // @bits: 8, @offset: 100
+	bool                     temperatureEnable = false;           // Enable for built-in messages
+	bool                     temperatureDisplay = false;          // Enable for homescreen display
+	bool                     temperatureReal = false;
+	bool                     temperatureUnitsF = false;
+	float                    minTemperatureC = 0.0f;              // @bits: 8, @offset: 100
+	float                    maxTemperatureC = 0.0f;              // @bits: 8, @offset: 100
 
 	// Built-In Defects
-	bool                     defectHotJournalEnable;
-	uint32_t                 defectHotJournalAxleRate;            // @type: varint
-	bool                     defectHotWheelEnable;
-	uint32_t                 defectHotWheelAxleRate;              // @type: varint
-	bool                     defectHighImpactWheelEnable;
-	uint32_t                 defectHighImpactWheelAxleRate;       // @type: varint
-	bool                     defectDraggingEquipmentEnable;
-	uint32_t                 defectDraggingEquipmentAxleRate;     // @type: varint
-	bool                     defectHighLoadEnable;
-	uint32_t                 defectHighLoadAxleRate;              // @type: varint
-	bool                     defectWideLoadEnable;
-	uint32_t                 defectWideLoadAxleRate;              // @type: varint
+	bool                     defectHotJournalEnable = false;
+	uint32_t                 defectHotJournalAxleRate = 0;        // @type: varint
+	bool                     defectHotWheelEnable = false;
+	uint32_t                 defectHotWheelAxleRate = 0;          // @type: varint
+	bool                     defectHighImpactWheelEnable = false;
+	uint32_t                 defectHighImpactWheelAxleRate = 0;   // @type: varint
+	bool                     defectDraggingEquipmentEnable = false;
+	uint32_t                 defectDraggingEquipmentAxleRate = 0; // @type: varint
+	bool                     defectHighLoadEnable = false;
+	uint32_t                 defectHighLoadAxleRate = 0;          // @type: varint
+	bool                     defectWideLoadEnable = false;
+	uint32_t                 defectWideLoadAxleRate = 0;          // @type: varint
 
 	// Random Integrity Error
-	bool                     defectIntegrityEnable;
-	uint32_t                 defectIntegrityTrainRate;            // @type: varint
+	bool                     defectIntegrityEnable = false;
+	uint32_t                 defectIntegrityTrainRate = 0;        // @type: varint
 
 	// Messages
-	bool                     entranceMessageEnable;
-	bool                     alertMessageEnable;
+	bool                     entranceMessageEnable = false;
+	bool                     alertMessageEnable = false;
 
 	// Exit Config
-	bool                     talkOnDefectOnly;
-	uint8_t                  ordinalTypeId;                       // @bits: 3
-	uint8_t                  maxDefects;                          // @bits: 4
+	bool                     talkOnDefectOnly = false;
+	uint8_t                  ordinalTypeId = 0;                   // @bits: 3
+	uint8_t                  maxDefects = 0;                      // @bits: 4
 
 	// Operation Mode
-	bool                     infrastructureMode;
+	bool                     infrastructureMode = false;
 	
 	// Vocab
-	bool                     externalVocabPresent;                // Volatile value, not stored in NVM
+	bool                     externalVocabPresent = false;        // Volatile value, not stored in NVM
 	std::string              vocabSelected;                       // @string: 8
 	std::vector<std::string> vocabsAvailable;                     // Loaded at runtime, not stored in NVM
 
 	// Config Tracking
-	bool                     externalConfigPresent;               // Volatile value, not stored in NVM
-	bool                     externalMessagesPresent;             // Volatile value, not stored in NVM
+	bool                     externalConfigPresent = false;       // Volatile value, not stored in NVM
+	bool                     externalMessagesPresent = false;     // Volatile value, not stored in NVM
 	bool                     externalTrackNamePresent[NUM_TRACKS];// Volatile value, not stored in NVM
-	bool                     externalDirection1NamePresent;       // Volatile value, not stored in NVM
-	bool                     externalDirection2NamePresent;       // Volatile value, not stored in NVM
-	bool                     externalRailNamePresent;             // Volatile value, not stored in NVM
-	bool                     externalVocabSelectedPresent;        // Volatile value, not stored in NVM
-	bool                     externalIntegrityTrainRatePresent;   // Volatile value, not stored in NVM
-	bool                     externalIntegrityEnablePresent;      // Volatile value, not stored in NVM
-	bool                     externalMaxDefectsPresent;           // Volatile value, not stored in NVM
+	bool                     externalDirection1NamePresent = false; // Volatile value, not stored in NVM
+	bool                     externalDirection2NamePresent = false; // Volatile value, not stored in NVM
+	bool                     externalRailNamePresent = false;     // Volatile value, not stored in NVM
+	bool                     externalVocabSelectedPresent = false; // Volatile value, not stored in NVM
+	bool                     externalIntegrityTrainRatePresent = false; // Volatile value, not stored in NVM
+	bool                     externalIntegrityEnablePresent = false; // Volatile value, not stored in NVM
+	bool                     externalMaxDefectsPresent = false;   // Volatile value, not stored in NVM
 	
 	// Misc Stuff
-	uint8_t                  minAxleTime;                         // @bits: 8 (100us increments)
+	uint8_t                  minAxleTime = 0;                     // @bits: 8 (100us increments)
 };
 
 void loadConfiguration(DetectorConfiguration* cfg);
@@ -217,13 +219,8 @@ void printConfiguration(DetectorConfiguration* cfg);
 void resetConfiguration(void);
 
 void updateTrackNames(DetectorConfiguration* cfg);
-void updateTrackNames(DetectorConfiguration* cfg, std::string trackA, std::string trackB);
-
 void updateDirectionNames(DetectorConfiguration* cfg);
-void updateDirectionNames(DetectorConfiguration* cfg, std::string dir1, std::string dir2);
-
 void updateRailNames(DetectorConfiguration* cfg);
-void updateRailNames(DetectorConfiguration* cfg, std::string rail);
 
 int16_t getMinTemperature(DetectorConfiguration* cfg);
 int16_t getMaxTemperature(DetectorConfiguration* cfg);

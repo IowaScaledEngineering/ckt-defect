@@ -65,11 +65,11 @@ def parse_configuration_h(path):
         if line_clean.startswith("//"):
             continue
 
-        # Check for field declaration with possible trailing comment
-        # e.g.: uint8_t volumeStep; // @bits: 5
+        # Check for field declaration with optional default initializer and trailing comment
+        # e.g.: uint8_t volumeStep = 0; // @bits: 5
         # e.g.: uint8_t trackNameId[NUM_TRACKS]; // @bits: 3
         # e.g.: std::string trackName[NUM_TRACKS]; // Volatile value, not stored in NVM
-        m_field = re.match(r"^([a-zA-Z0-9_<>\s:*]+)\s+([a-zA-Z0-9_]+)(?:\[([a-zA-Z0-9_]+)\])?\s*;\s*(?://\s*(.*))?$", line_clean)
+        m_field = re.match(r"^([a-zA-Z0-9_<>\s:*]+)\s+([a-zA-Z0-9_]+)(?:\[([a-zA-Z0-9_]+)\])?(?:\s*=\s*[^;]+)?\s*;\s*(?://\s*(.*))?$", line_clean)
         if not m_field:
             continue
 

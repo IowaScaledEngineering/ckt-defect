@@ -234,6 +234,7 @@ void loadConfiguration(DetectorConfiguration* cfg)
 		MIN_AXLE_TIME_MIN / MIN_AXLE_TIME_STEP_US, MIN_AXLE_TIME_MAX / MIN_AXLE_TIME_STEP_US);
 
 	// Config Tracking (volatile defaults)
+	cfg->externalVocabPresent = false;
 	cfg->externalConfigPresent = false;
 	cfg->externalMessagesPresent = false;
 	for (uint32_t i = 0; i < NUM_TRACKS; i++)
@@ -702,12 +703,6 @@ void updateTrackNames(DetectorConfiguration* cfg)
 	}
 }
 
-void updateTrackNames(DetectorConfiguration* cfg, std::string trackA, std::string trackB)
-{
-	cfg->trackName[0] = trackA;
-	cfg->trackName[1] = trackB;
-}
-
 void updateDirectionNames(DetectorConfiguration* cfg)
 {
 	if (!cfg->externalDirection1NamePresent)
@@ -722,12 +717,6 @@ void updateDirectionNames(DetectorConfiguration* cfg)
 	}
 }
 
-void updateDirectionNames(DetectorConfiguration* cfg, std::string dir1, std::string dir2)
-{
-	cfg->direction1Name = dir1;
-	cfg->direction2Name = dir2;
-}
-
 void updateRailNames(DetectorConfiguration* cfg)
 {
 	if (!cfg->externalRailNamePresent)
@@ -735,11 +724,6 @@ void updateRailNames(DetectorConfiguration* cfg)
 		uint8_t id = (cfg->railNameId < railNames.size()) ? cfg->railNameId : 0;
 		cfg->railName = railNames[id];
 	}
-}
-
-void updateRailNames(DetectorConfiguration* cfg, std::string rail)
-{
-	cfg->railName = rail;
 }
 
 int16_t getMinTemperature(DetectorConfiguration* cfg)

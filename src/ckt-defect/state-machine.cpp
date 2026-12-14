@@ -454,7 +454,8 @@ void DetectorStateMachine::update()
 						else if(defectCount == cfg->maxDefects + 1)
 						{
 							// On the next defect after max, insert excessive alarms message
-							data->defects.push_back(msgs->excessAlarmsMsg);
+							transformMessage(msgs->excessAlarmsMsg, temporaryMsg, *cfg, *data, trackNum, true, msgs);
+							data->defects.push_back(temporaryMsg);
 						}
 						
 						// Play alert message (and send along display message)

@@ -271,29 +271,35 @@ void transformMessage(const std::string& inputMessage, std::string& outputMessag
 				if (colonPos != std::string::npos) parseModifier(fullToken, colonPos, n, m, true);
 				m = std::clamp<int32_t>(m, 0, FORMAT_FRAC_MAX);
 
-				// cfg.milepost is stored in decimiles (tenths, 10^1); scale to 10^m before formatting
-				uint64_t scaledMilepost = cfg.milepost;
+				// cfg.milepost is stored in decimiles (tenths, 10^1).
+				// For m == 0, round half-up to whole miles. For m >= 1, format at 10^1 and append
+				// (m - 1) trailing '0' characters so large mileposts (>= 2147.5) never overflow int32_t.
+				int32_t milepostVal = 0;
+				int32_t baseFrac = 0;
+				int32_t extraZeros = 0;
 				if (m == 0)
 				{
-					scaledMilepost = (scaledMilepost + 5) / 10;
+					uint64_t rounded = (static_cast<uint64_t>(cfg.milepost) + 5) / 10;
+					milepostVal = (rounded > static_cast<uint64_t>(INT32_MAX))
+						? INT32_MAX
+						: static_cast<int32_t>(rounded);
 				}
 				else
 				{
-					int32_t actualM = 1;
-					while (actualM < m && scaledMilepost <= static_cast<uint64_t>(INT32_MAX) / 10)
-					{
-						scaledMilepost *= 10;
-						actualM++;
-					}
-					m = actualM;
+					milepostVal = (cfg.milepost > static_cast<uint32_t>(INT32_MAX))
+						? INT32_MAX
+						: static_cast<int32_t>(cfg.milepost);
+					baseFrac = 1;
+					extraZeros = m - 1;
 				}
-				int32_t milepostVal = (scaledMilepost > static_cast<uint64_t>(INT32_MAX))
-					? INT32_MAX
-					: static_cast<int32_t>(scaledMilepost);
 				
 				if (n < 0) 
 				{
-					std::string numStr = intToString(milepostVal, 0, m);
+					std::string numStr = intToString(milepostVal, 0, baseFrac);
+					if (extraZeros > 0)
+					{
+						numStr.append(static_cast<size_t>(extraZeros), '0');
+					}
 					std::string formatted;
 					if (breakDigits)
 					{
@@ -321,14 +327,28 @@ void transformMessage(const std::string& inputMessage, std::string& outputMessag
 				} 
 				else 
 				{
-					insertNumber(outputMessage, milepostVal, n, m, breakDigits);
+					insertNumber(outputMessage, milepostVal, n, baseFrac, breakDigits);
+					if (extraZeros > 0)
+					{
+						if (breakDigits)
+						{
+							for (int32_t z = 0; z < extraZeros; ++z)
+							{
+								outputMessage += " 0";
+							}
+						}
+						else
+						{
+							outputMessage.append(static_cast<size_t>(extraZeros), '0');
+						}
+					}
 				}
 				i = tokenEnd;
 				continue;
 			}
 			else if ("#track" == baseToken)
 			{
-				std::string trackName = cfg.trackName[trackNum];
+				std::string trackName = (trackNum < NUM_TRACKS) ? cfg.trackName[trackNum] : "";
 				if (colonPos != std::string::npos) 
 				{
 					int32_t n = 0, m = 0;
@@ -524,7 +544,7 @@ void updateMessages(MessageBundle& trackMessages, const DetectorConfiguration& c
 	}
 
 	// Sort defect messages by descending axleRate so rarest defects are evaluated first
-	std::sort(trackMessages.defects.begin(), trackMessages.defects.end(),
+	std::stable_sort(trackMessages.defects.begin(), trackMessages.defects.end(),
 		[](const DefectMessage& a, const DefectMessage& b) {
 			return a.axleRate > b.axleRate;
 		});
@@ -862,6 +882,27 @@ static void extractWordsFromString(const std::string& inputStr, std::vector<std:
 	}
 }
 
+static bool containsTooSlowToken(const std::string& inputStr)
+{
+	for (size_t i = 0; i < inputStr.length(); ++i)
+	{
+		if (inputStr[i] == '#')
+		{
+			size_t end = i + 1;
+			while (end < inputStr.length() && std::isalnum(static_cast<unsigned char>(inputStr[end])))
+			{
+				++end;
+			}
+			if (end - i == 8 && inputStr.compare(i, 8, "#tooslow") == 0)
+			{
+				return true;
+			}
+			i = end - 1;
+		}
+	}
+	return false;
+}
+
 std::vector<std::string> getUniqueWords(const MessageBundle& msgs, const DetectorConfiguration& cfg)
 {
 	std::vector<std::string> uniqueWords;
@@ -931,6 +972,31 @@ std::vector<std::string> getUniqueWords(const MessageBundle& msgs, const Detecto
 		extractWordsFromString(defect.alertMsg, uniqueWords);
 		extractWordsFromString(defect.detailMsg, uniqueWords);
 		//extractWordsFromString(defect.displayMsg, uniqueWords);
+	}
+
+	// If tooSlowMsg is empty, #tooslow falls back to "train 2 slow" at runtime (transformMessage)
+	if (msgs.tooSlowMsg.empty())
+	{
+		bool hasTooSlowToken =
+			containsTooSlowToken(msgs.entranceMsg) ||
+			containsTooSlowToken(msgs.exitCleanMsg) ||
+			containsTooSlowToken(msgs.exitDefectMsg) ||
+			containsTooSlowToken(msgs.integrityMsg) ||
+			containsTooSlowToken(msgs.minAxleMsg) ||
+			containsTooSlowToken(msgs.detectorBlockedMsg) ||
+			containsTooSlowToken(msgs.excessAlarmsMsg);
+		for (const auto& defect : msgs.defects)
+		{
+			if (hasTooSlowToken) break;
+			if (containsTooSlowToken(defect.alertMsg) || containsTooSlowToken(defect.detailMsg))
+			{
+				hasTooSlowToken = true;
+			}
+		}
+		if (hasTooSlowToken)
+		{
+			extractWordsFromString("train 2 slow", uniqueWords);
+		}
 	}
 
 	uniqueWords.shrink_to_fit();
