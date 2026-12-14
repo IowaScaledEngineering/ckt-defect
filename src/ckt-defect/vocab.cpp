@@ -34,7 +34,7 @@ LICENSE:
 #include "vocab.h"
 #include "display-lcd.h"
 
-std::vector<Sound *> vocab;
+static std::vector<Sound *> vocab;
 
 void vocabDelete(void)
 {
@@ -43,6 +43,7 @@ void vocabDelete(void)
 		delete vocab[i];
 	}
 	vocab.clear();
+	SdSound::setFatFs(nullptr);
 }
 
 size_t vocabGetSize(void)
@@ -151,7 +152,7 @@ static bool fatFsFindChunk(FIL *wavFile, const char* chunkId, uint32_t *outChunk
 	FSIZE_t fileSize = f_size(wavFile);
 	FSIZE_t pos = 12; // First sub-chunk starts immediately after 12-byte RIFF/WAVE header
 
-	while (pos + 8 <= fileSize)
+	while (fileSize >= 8 && pos <= fileSize - 8)
 	{
 		esp_task_wdt_reset();
 

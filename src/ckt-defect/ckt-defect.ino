@@ -102,9 +102,10 @@ void handleSdCardChange(DisplayLcd* lcd, const char* message)
 
 	gpio_set_level(I2S_SD, 0);
 	audioMute();
-	audioStopPlaying();
 	parserTerminate();
+	audioStopPlaying();
 	audioTerminate();
+	disableAuxRelay();
 
 	if (lcd)
 	{

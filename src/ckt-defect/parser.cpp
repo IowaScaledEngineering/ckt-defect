@@ -21,6 +21,7 @@ LICENSE:
 
 #include <Arduino.h>
 #include <algorithm>
+#include <atomic>
 #include <cstdlib>
 #include <string_view>
 #include "esp_task_wdt.h"
@@ -33,7 +34,7 @@ LICENSE:
 #include "sfx.h"
 #include "parser.h"
 
-QueueHandle_t parserQueue = NULL;
+static QueueHandle_t parserQueue = NULL;
 
 typedef enum
 {
@@ -42,14 +43,14 @@ typedef enum
 	PARSER_WAIT,
 } ParserState;
 
-ParserState parserState;
+static ParserState parserState = PARSER_IDLE;
 
-volatile bool killParser = false;
+static std::atomic<bool> killParser{false};
 
-TaskHandle_t parseTaskHandle = NULL;
+static TaskHandle_t parseTaskHandle = NULL;
 
-SemaphoreHandle_t displayMutex = NULL;
-std::string displayMessage;
+static SemaphoreHandle_t displayMutex = NULL;
+static std::string displayMessage;
 
 bool parserQueueEmpty(void)
 {
@@ -68,7 +69,7 @@ bool parserQueuePush(ParserObject* obj, TickType_t ticksToWait)
 	return xQueueSend(parserQueue, &obj, ticksToWait) == pdTRUE;
 }
 
-BaseType_t parserQueuePop(ParserObject** obj)
+static BaseType_t parserQueuePop(ParserObject** obj)
 {
 	if(parserQueue == NULL || obj == nullptr)
 		return pdFALSE;
@@ -182,25 +183,25 @@ static void parseTask(void *args)
 									str_decisecs = params;
 								}
 
-								// Convert decisecs (clamp to 0..100 -> 0..10s)
+								// Convert decisecs (clamp to 0..100 -> 0..10s; reject trailing non-digits)
 								if(!str_decisecs.empty())
 								{
 									std::string tmpStr(str_decisecs);
 									char* endptr = nullptr;
 									long val = std::strtol(tmpStr.c_str(), &endptr, 10);
-									if(endptr != tmpStr.c_str() && val >= 0)
+									if(endptr != tmpStr.c_str() && *endptr == '\0' && val >= 0)
 									{
 										decisecs = std::min<uint32_t>(static_cast<uint32_t>(val), 100U);
 									}
 								}
 
-								// Convert attenuation (clamp to 0..15 to prevent shift UB)
+								// Convert attenuation (clamp to 0..15 to prevent shift UB; reject trailing non-digits)
 								if(!str_attenuation.empty())
 								{
 									std::string tmpStr(str_attenuation);
 									char* endptr = nullptr;
 									long val = std::strtol(tmpStr.c_str(), &endptr, 10);
-									if(endptr != tmpStr.c_str() && val >= 0)
+									if(endptr != tmpStr.c_str() && *endptr == '\0' && val >= 0)
 									{
 										attenuation = std::min<uint32_t>(static_cast<uint32_t>(val), 15U);
 									}
@@ -222,13 +223,13 @@ static void parseTask(void *args)
 							{
 								std::string_view str_decisecs = lookup_token.substr(pos + 1);
 
-								// Convert decisecs (clamp to 0..100 -> 0..10s)
+								// Convert decisecs (clamp to 0..100 -> 0..10s; reject trailing non-digits)
 								if(!str_decisecs.empty())
 								{
 									std::string tmpStr(str_decisecs);
 									char* endptr = nullptr;
 									long val = std::strtol(tmpStr.c_str(), &endptr, 10);
-									if(endptr != tmpStr.c_str() && val >= 0)
+									if(endptr != tmpStr.c_str() && *endptr == '\0' && val >= 0)
 									{
 										decisecs = std::min<uint32_t>(static_cast<uint32_t>(val), 100U);
 									}
@@ -247,7 +248,14 @@ static void parseTask(void *args)
 						}
 						else if(lookup_token == "#ord")
 						{
-							wavSound.wav = vocabGetWord(getOrdinalWord(count));
+							if(count <= 255)
+							{
+								wavSound.wav = vocabGetWord(getOrdinalWord(static_cast<uint8_t>(count)));
+							}
+							else
+							{
+								wavSound.wav = sfxGetSound("horn");
+							}
 							count++;
 						}
 						else if(NULL != (wavSound.wav = vocabGetWord(std::string(lookup_token))))
@@ -264,7 +272,7 @@ static void parseTask(void *args)
 							bool pushed = false;
 setTestPoint(TP1);
 							// Block until audioPump pops the previous word (50 ms timeout to check killParser)
-							while(!killParser)
+							while(!killParser.load(std::memory_order_acquire))
 							{
 								if(audioQueuePush(&wavSound, pdMS_TO_TICKS(50)))
 								{
@@ -279,7 +287,7 @@ clrTestPoint(TP1);
 							}
 						}
 
-						if(killParser)
+						if(killParser.load(std::memory_order_acquire))
 						{
 							break;  // Escape this while loop
 						}
@@ -309,9 +317,9 @@ clrTestPoint(TP1);
 				break;
 		}
 
-		if(killParser)
+		if(killParser.load(std::memory_order_acquire))
 		{
-			killParser = false;
+			killParser.store(false, std::memory_order_release);
 			break;  // Escape the while loop
 		}
 
@@ -327,18 +335,38 @@ clrTestPoint(TP1);
 
 void parserInit(void)
 {
-	killParser = false;
+	killParser.store(false, std::memory_order_release);
 	displayMutex = xSemaphoreCreateMutex();
+	if(NULL == displayMutex)
+	{
+		Serial.println("! parserInit: failed to create displayMutex");
+		return;
+	}
 	parserQueue = xQueueCreate(10, sizeof(ParserObject*));
-	xTaskCreate(parseTask, "parseTask", 8192, NULL, PARSER_TASK_PRIORITY, &parseTaskHandle);
+	if(NULL == parserQueue)
+	{
+		Serial.println("! parserInit: failed to create parserQueue");
+		vSemaphoreDelete(displayMutex);
+		displayMutex = NULL;
+		return;
+	}
+	if(pdPASS != xTaskCreate(parseTask, "parseTask", 8192, NULL, PARSER_TASK_PRIORITY, &parseTaskHandle))
+	{
+		Serial.println("! parserInit: failed to create parseTask");
+		parseTaskHandle = NULL;
+		vQueueDelete(parserQueue);
+		parserQueue = NULL;
+		vSemaphoreDelete(displayMutex);
+		displayMutex = NULL;
+	}
 }
 
 void parserTerminate(void)
 {
 	if(NULL != parseTaskHandle)
 	{
-		killParser = true;
-		while(killParser)
+		killParser.store(true, std::memory_order_release);
+		while(killParser.load(std::memory_order_acquire))
 		{
 			esp_task_wdt_reset();
 			vTaskDelay(pdMS_TO_TICKS(10));

@@ -51,10 +51,9 @@ class SdSound : public Sound
 	DWORD startCluster = 0;
 	size_t fileBufferLength = 0;  // might be less than actual buffer size
 	size_t fileBufferPosition = 0;
-	bool isOpen = false;
 
 	public:
-		SdSound(const std::string& fname, size_t numBytes, size_t offset, uint16_t sr, DWORD cluster = 0);
+		SdSound(const std::string& fname, size_t numBytes, size_t offset, uint32_t sr, DWORD cluster = 0);
 		~SdSound();
 		static void setFatFs(FATFS* fs);
 		void open(void);
@@ -68,7 +67,7 @@ class MemSound : public Sound
 	const uint8_t *dataPtr = nullptr;
 
 	public:
-		MemSound(const std::string& name, const uint8_t *sound, size_t numBytes, uint16_t sr);
+		MemSound(const std::string& name, const uint8_t *sound, size_t numBytes, uint32_t sr);
 		~MemSound();
 		void open(void);
 		int16_t getNextSample(void);
@@ -81,7 +80,7 @@ class ToneSound : public Sound
 	uint8_t attenuation = 0;
 
 	public:
-		ToneSound(size_t samples, uint16_t sr, uint8_t attenuation);
+		ToneSound(size_t samples, uint32_t sr, uint8_t attenuation);
 		~ToneSound();
 		void open(void);
 		int16_t getNextSample(void);
@@ -91,7 +90,7 @@ class ToneSound : public Sound
 class SilenceSound : public Sound
 {
 	public:
-		SilenceSound(size_t samples, uint16_t sr);
+		SilenceSound(size_t samples, uint32_t sr);
 		~SilenceSound();
 		void open(void);
 		int16_t getNextSample(void);

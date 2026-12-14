@@ -217,10 +217,23 @@ uint32_t rollDice(void)
 
 // Guarded to exclude FreeRTOS/ESP-IDF/Display calls from native host unit tests (e.g. test_messages)
 #if defined(ESP_PLATFORM) || defined(ARDUINO)
+#include "driver/gpio.h"
+#include "esp_task_wdt.h"
+#include "io.h"
+#include "audio.h"
+#include "parser.h"
 #include "src/menu/display.h"
 
 void restartWithDelay(uint32_t delay_ms, Display* disp)
 {
+	// Cleanly shut down audio, parser, amplifier, and PTT/AUX relay before restarting
+	gpio_set_level(I2S_SD, 0);
+	audioMute();
+	parserTerminate();
+	audioStopPlaying();
+	audioTerminate();
+	disableAuxRelay();
+
 	// Display reset message and clear screen if display reference is valid
 	if (disp)
 	{
@@ -229,8 +242,16 @@ void restartWithDelay(uint32_t delay_ms, Display* disp)
 		disp->print(centerString("Restarting...", 20).c_str());
 	}
 
-	// Non-blocking wait while yielding to watchdog/other tasks
-	vTaskDelay(pdMS_TO_TICKS(delay_ms));
+	// Chunked delay so loopTask feeds the TWDT even for delays >= TWDT_TIMEOUT_MS
+	uint32_t elapsed = 0;
+	while (elapsed < delay_ms)
+	{
+		esp_task_wdt_reset();
+		uint32_t step = ((delay_ms - elapsed) < 50) ? (delay_ms - elapsed) : 50;
+		vTaskDelay(pdMS_TO_TICKS(step));
+		elapsed += step;
+	}
+	esp_task_wdt_reset();
 
 	// Trigger system restart
 	esp_restart();

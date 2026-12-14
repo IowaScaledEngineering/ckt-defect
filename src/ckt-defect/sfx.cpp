@@ -23,7 +23,7 @@ LICENSE:
 #include <vector>
 #include "sfx.h"
 
-std::vector<Sound *> sfx;
+static std::vector<Sound *> sfx;
 
 void sfxDelete(void)
 {

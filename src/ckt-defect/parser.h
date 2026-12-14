@@ -32,7 +32,6 @@ struct ParserObject {
 
 bool parserQueueEmpty(void);
 bool parserQueuePush(ParserObject* obj, TickType_t ticksToWait = 0);
-BaseType_t parserQueuePop(ParserObject** obj);
 void parserInit(void);
 void parserTerminate(void);
 std::string getDisplayMessage(void);

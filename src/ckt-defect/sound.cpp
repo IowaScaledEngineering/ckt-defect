@@ -67,25 +67,25 @@ const std::string& Sound::getName(void) const
 static FIL sharedWavFile;
 alignas(4) static uint8_t sharedFileBuffer[FILE_BUFFER_SIZE];
 static FATFS* sharedFs = nullptr;
-static bool sharedFileOpen = false;
+static SdSound* activeSdSound = nullptr;
 
 void SdSound::setFatFs(FATFS* fs)
 {
 	sharedFs = fs;
 }
 
-SdSound::SdSound(const std::string& fname, size_t numBytes, size_t offset, uint16_t sr, DWORD cluster)
+SdSound::SdSound(const std::string& fname, size_t numBytes, size_t offset, uint32_t sr, DWORD cluster)
 {
 	fileName = fname;
 	
-	// Extract just the basename for soundName
+	// Extract just the basename for soundName (strip only the final .wav extension)
 	soundName = fname;
 	size_t lastSlash = soundName.find_last_of("/\\");
 	if (lastSlash != std::string::npos)
 	{
 		soundName = soundName.substr(lastSlash + 1);
 	}
-	size_t dotPos = soundName.find('.');
+	size_t dotPos = soundName.find_last_of('.');
 	if (dotPos != std::string::npos)
 	{
 		soundName.erase(dotPos);
@@ -98,23 +98,18 @@ SdSound::SdSound(const std::string& fname, size_t numBytes, size_t offset, uint1
 	byteCount = 0;
 	fileBufferLength = 0;
 	fileBufferPosition = 0;
-	isOpen = false;
 }
 
 SdSound::~SdSound()
 {
-	if (isOpen)
-	{
-		close();
-	}
+	close();
 }
 
 void SdSound::open(void)
 {
-	if (sharedFileOpen)
+	if (activeSdSound != nullptr)
 	{
-		f_close(&sharedWavFile);
-		sharedFileOpen = false;
+		activeSdSound->close();
 	}
 
 	bool opened = false;
@@ -155,8 +150,7 @@ void SdSound::open(void)
 		f_close(&sharedWavFile);
 	}
 
-	isOpen = opened;
-	sharedFileOpen = opened;
+	activeSdSound = opened ? this : nullptr;
 	byteCount = opened ? 0 : dataSize;
 	fileBufferLength = 0;
 	fileBufferPosition = 0;
@@ -172,7 +166,7 @@ size_t SdSound::fileBufferAvailable(void)
 
 int16_t SdSound::getNextSample(void)
 {
-	if (!isOpen)
+	if (activeSdSound != this)
 	{
 		byteCount = dataSize;
 		return 0;
@@ -229,11 +223,10 @@ clrTestPoint(TP5);
 
 void SdSound::close(void)
 {
-	if (isOpen)
+	if (activeSdSound == this)
 	{
 		f_close(&sharedWavFile);
-		sharedFileOpen = false;
-		isOpen = false;
+		activeSdSound = nullptr;
 	}
 }
 
@@ -242,11 +235,11 @@ void SdSound::close(void)
 
 
 
-MemSound::MemSound(const std::string& name, const uint8_t *sound, size_t numBytes, uint16_t sr)
+MemSound::MemSound(const std::string& name, const uint8_t *sound, size_t numBytes, uint32_t sr)
 {
 	soundName = name;
 	dataPtr = sound;
-	dataSize = numBytes & ~static_cast<size_t>(1);
+	dataSize = (sound != nullptr) ? (numBytes & ~static_cast<size_t>(1)) : 0;
 	sampleRate = sr;
 	byteCount = 0;
 }
@@ -271,6 +264,7 @@ int16_t MemSound::getNextSample(void)
 	}
 	else
 	{
+		byteCount = dataSize;
 		return 0;
 	}
 }
@@ -284,7 +278,7 @@ void MemSound::close(void)
 
 
 
-ToneSound::ToneSound(size_t samples, uint16_t sr, uint8_t a)
+ToneSound::ToneSound(size_t samples, uint32_t sr, uint8_t a)
 {
 	soundName = "tone";
 	dataSize = samples * 2;
@@ -306,7 +300,9 @@ int16_t ToneSound::getNextSample(void)
 {
 	if(available() >= 2)
 	{
-		int16_t sample = static_cast<int16_t>(((invert ? -1 : 1) * sineWave[(byteCount/2) % 8]) >> attenuation);
+		// Shift non-negative lookup value before applying sign (avoids negative right-shift)
+		int32_t mag = static_cast<int32_t>(sineWave[(byteCount / 2) % 8]) >> attenuation;
+		int16_t sample = static_cast<int16_t>(invert ? -mag : mag);
 		if(7 == ((byteCount/2) % 8))
 			invert = !invert;
 		byteCount += 2;
@@ -314,6 +310,7 @@ int16_t ToneSound::getNextSample(void)
 	}
 	else
 	{
+		byteCount = dataSize;
 		return 0;
 	}
 }
@@ -327,7 +324,7 @@ void ToneSound::close(void)
 
 
 
-SilenceSound::SilenceSound(size_t samples, uint16_t sr)
+SilenceSound::SilenceSound(size_t samples, uint32_t sr)
 {
 	soundName = "silence";
 	dataSize = samples * 2;
