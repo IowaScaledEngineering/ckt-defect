@@ -72,6 +72,7 @@ void setup()
 {
 	Serial.begin();
 
+	initHardwareRandom();
 	ioInit();
 
 	Wire.begin(SDA, SCL);
@@ -679,6 +680,9 @@ void loop()
 		sdCardInserted = true;
 		handleSdCardInserted(lcd);
 	}
+
+	// Refresh SD debounce timer right before entering the main loop
+	sdDetectTime = millis();
 
 	while(1)
 	{

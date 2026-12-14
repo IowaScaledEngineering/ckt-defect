@@ -1,7 +1,6 @@
 #pragma once
 
 #include <Arduino.h>
-#include <memory>
 #include "tmp1075.h"
 #include "configuration.h"
 

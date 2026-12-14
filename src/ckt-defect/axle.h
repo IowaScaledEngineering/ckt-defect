@@ -21,6 +21,8 @@ LICENSE:
 
 #pragma once
 
+#include <cstdint>
+
 void axleInit();
 void axleSetMinAxleTime(uint32_t timeMicroseconds);
 uint32_t axleGetCount(uint32_t track);

@@ -20,6 +20,7 @@ LICENSE:
 *************************************************************************/
 
 #include <Arduino.h>
+#include <esp_timer.h>
 
 #include "common.h"
 #include "io.h"
@@ -72,7 +73,8 @@ static constexpr uintptr_t encodeAxleIsrArg(uint32_t track, uint32_t sensorIdx)
 
 static void IRAM_ATTR axleIsrHandler(void *arg)
 {
-	const unsigned long time = micros();
+	// esp_timer_get_time() returns microseconds since boot and is guaranteed IRAM_ATTR in ESP-IDF
+	const unsigned long time = static_cast<unsigned long>(esp_timer_get_time());
 	const uintptr_t id = reinterpret_cast<uintptr_t>(arg);
 	const uint32_t track = static_cast<uint32_t>(id >> 1);
 	if (track >= NUM_TRACKS)
@@ -104,8 +106,11 @@ static void IRAM_ATTR axleIsrHandler(void *arg)
 	}
 	else if (state == otherSpeed)
 	{
-		entranceDeltaMicros[track] = time - firstAxleTime[track];
-		exitDeltaMicros[track] = time - currentAxleTime[track];
+		unsigned long entranceDelta = time - firstAxleTime[track];
+		unsigned long exitDelta = time - currentAxleTime[track];
+		// Clamp a 0-us simultaneous edge to 1 us so speedMeasured is not locked out
+		entranceDeltaMicros[track] = (entranceDelta > 0) ? entranceDelta : 1;
+		exitDeltaMicros[track] = (exitDelta > 0) ? exitDelta : 1;
 		exitAxleCount[track] = 1;
 		lastExitAxleTime[track] = time;
 		axleIsrState[track] = otherCount;

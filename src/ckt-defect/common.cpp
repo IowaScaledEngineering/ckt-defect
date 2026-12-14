@@ -196,19 +196,22 @@ std::string getOrdinalWord(const uint8_t& num)
 }
 
 
+void initHardwareRandom(void)
+{
+	// Keep the SAR ADC hardware entropy source connected continuously (WiFi/BT/ADC are unused)
+	bootloader_random_enable();
+}
+
 uint32_t getHardwareRandom(void)
 {
-	bootloader_random_enable();
-	uint32_t raw = esp_random();
-	bootloader_random_disable();
-	return raw;
+	return esp_random();
 }
 
 uint32_t rollDice(void)
 {
 	uint32_t dice = getHardwareRandom() % (PROBABILITY_MAX);
-	Serial.print("Dice: ");
-	Serial.println(dice);
+	// Serial.print("Dice: ");
+	// Serial.println(dice);
 	return dice;
 }
 

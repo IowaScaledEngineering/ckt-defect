@@ -21,6 +21,11 @@ TemperatureManager* TemperatureManager::getInstance() {
 
 bool TemperatureManager::begin() {
 	_isInitialized = _sensor.begin();
+	if (_isInitialized) {
+		Serial.println("TMP1075 temperature sensor initialized.");
+	} else {
+		Serial.println("! TMP1075 temperature sensor not detected.");
+	}
 	reprime();
 	return _isInitialized;
 }
@@ -43,7 +48,11 @@ void TemperatureManager::update() {
 
 	if (_config->temperatureReal) {
 		// Mode: Real Chip Reading
-		if (!_isInitialized) return;
+		if (!_isInitialized) {
+			_isInitialized = _sensor.begin();
+			if (!_isInitialized) return;
+			Serial.println("TMP1075 temperature sensor re-initialized.");
+		}
 		float readingC = 0.0f;
 		if (_sensor.readTemperatureC(readingC)) {
 			_currentTemperatureC = readingC;

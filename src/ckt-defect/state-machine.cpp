@@ -130,7 +130,7 @@ void AxleStateMachine::update()
 				}
 				transitionTo(AxleState::DETECT);
 			}
-			else if (data->axleDetect && (((millis() - lastStateTime) / 1000) >= cfg->detectorTimeout))
+			else if (data->axleDetect && !data->irDetect && (((millis() - lastStateTime) / 1000) >= cfg->detectorTimeout))
 			{
 				transitionTo(AxleState::TIMEOUT);
 			}
@@ -361,7 +361,23 @@ void DetectorStateMachine::update()
 				}
 				else
 				{
-					transitionTo(DetectorState::TOO_SLOW_QUEUE);
+					if(data->totalAxles < cfg->minAxles)
+					{
+						if(cfg->tooSlowInExitMsg)
+						{
+							data->tooSlow = true;
+						}
+						transitionTo(DetectorState::MIN_AXLE_QUEUE);
+					}
+					else if(cfg->tooSlowInExitMsg)
+					{
+						data->tooSlow = true;
+						transitionTo(DetectorState::EXIT_QUEUE);
+					}
+					else
+					{
+						transitionTo(DetectorState::TOO_SLOW_QUEUE);
+					}
 				}
 			}
 			break;
