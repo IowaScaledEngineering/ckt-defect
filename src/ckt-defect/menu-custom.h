@@ -25,11 +25,11 @@ class MenuHome : public Menu
 		bool backlightState = false;
 		bool delayBacklightOff = false;
 		bool muteState = false;
-		unsigned long backlightDelayStartTime;
-		unsigned long waitStartTime;
+		unsigned long backlightDelayStartTime = 0;
+		unsigned long waitStartTime = 0;
 		const DetectorConfiguration &cfg;
 		DataBundle* data;
-		MenuHomeState state;
+		MenuHomeState state = MenuHomeState::STANDBY;
 		void renderHomeUI(const char* statusText);
 		void renderMessage(const std::string& message);
 		int getLastSpokenTrack() const;
@@ -45,7 +45,7 @@ class MenuHome : public Menu
 class MenuVolume : public Menu
 {
 	private:
-		int32_t currentVal;   // Internal percentage (0 to maxPercent)
+		int32_t currentVal = 0;   // Internal percentage (0 to maxPercent)
 		uint32_t stepSize;    // Percentage increment per step
 		bool allowOver;       // Whether values > 100% are allowed
 		uint32_t maxPercent;  // Maximum allowed percentage

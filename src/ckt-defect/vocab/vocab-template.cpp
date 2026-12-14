@@ -53,14 +53,16 @@ size_t vocabGetSize(void)
 
 std::string vocabGetName(uint32_t index)
 {
+	return std::string(vocabGetNameCStr(index));
+}
+
+const char* vocabGetNameCStr(uint32_t index)
+{
 	if(index < vocabGetSize())
 	{
-		return vocab[index]->getName();
+		return vocab[index]->getName().c_str();
 	}
-	else
-	{
-		return "";
-	}
+	return "";
 }
 
 Sound* vocabGetWord(const std::string& word)

@@ -38,7 +38,7 @@ class Display
 template <typename T, size_t Capacity> class DisplayEventQueue
 {
 		T items[Capacity];
-		int head = 0, tail = 0, count = 0;
+		size_t head = 0, tail = 0, count = 0;
 
 	public:
 		bool push(const T &event)

@@ -36,6 +36,7 @@ struct WavData {
 void vocabDelete(void);
 size_t vocabGetSize(void);
 std::string vocabGetName(uint32_t index);
+const char* vocabGetNameCStr(uint32_t index);
 Sound* vocabGetWord(const std::string& word);
 Sound* vocabGetWord(const uint32_t index);
 

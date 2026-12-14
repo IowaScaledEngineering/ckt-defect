@@ -18,6 +18,7 @@ DisplayLcd::DisplayLcd(TwoWire &wirePort, uint8_t i2c_addr)
 	  _lastButtonState(0), // Initialize all buttons as unpressed
 	  _cursorX(0),
 	  _cursorY(0),
+	  _clearPending(false),
 	  _backlight(false),               // Defaults to off
 	  _brightnessValue(128),          // Default mid brightness (0-255 range)
 	  _hardwareBrightness(0),       // 128-157 range.  Out-of-bounds flag to guarantee initial sync
@@ -47,8 +48,12 @@ void DisplayLcd::init(void)
 	transmit(LCD_ENTRYMODESET | _displayMode);      // Send the entry mode command
 	transmit(SETTING_COMMAND);                      // Put LCD into setting mode
 	transmit(CLEAR_COMMAND);                        // Send clear display command
-	endTransmission();                              // Stop transmission
-	delay(5);                                      // Let things settle
+	if (endTransmission() == 0) {                   // Stop transmission
+		delay(5);                                   // Let things settle
+		_clearPending = false;
+	} else {
+		_clearPending = true;
+	}
 
 	// Push initial default brightness setup over I2C
 	syncBacklightHardware();
@@ -87,17 +92,33 @@ uint8_t DisplayLcd::command(uint8_t cmd)
 	return endTransmission();
 }
 
-void DisplayLcd::specialCommand(uint8_t cmd)
+uint8_t DisplayLcd::specialCommand(uint8_t cmd)
 {
 	beginTransmission();
 	transmit(SPECIAL_COMMAND); // Send special command character
 	transmit(cmd);             // Send the command code
-	endTransmission();
+	return endTransmission();
+}
+
+void DisplayLcd::retryPendingClear(void)
+{
+	if (!_clearPending) {
+		return;
+	}
+	if (command(CLEAR_COMMAND) == 0) {
+		delay(5);
+		_clearPending = false;
+		for (int r = 0; r < LCD_ROWS; ++r) {
+			for (int c = 0; c < LCD_COLS; ++c) {
+				_cache[r][c] = ' ';
+			}
+		}
+	}
 }
 
 void DisplayLcd::clear(void)
 {
-	// Skip hardware clear and 5 ms settle delay if cached screen is already blank
+	// Skip hardware clear and 5 ms settle delay if cached screen is already blank and no clear is pending
 	bool alreadyBlank = true;
 	for (int r = 0; r < LCD_ROWS && alreadyBlank; ++r) {
 		for (int c = 0; c < LCD_COLS; ++c) {
@@ -108,17 +129,18 @@ void DisplayLcd::clear(void)
 		}
 	}
 
-	if (!alreadyBlank) {
-		// Force immediate physical clear; skip 5 ms settle delay if LCD is disconnected (NACK)
+	if (!alreadyBlank || _clearPending) {
+		// Force immediate physical clear; only blank _cache on ACK so a transient NACK retries cleanly
 		if (command(CLEAR_COMMAND) == 0) {
 			delay(5);
-		}
-
-		// Clear local cache
-		for (int r = 0; r < LCD_ROWS; ++r) {
-			for (int c = 0; c < LCD_COLS; ++c) {
-				_cache[r][c] = ' ';
+			_clearPending = false;
+			for (int r = 0; r < LCD_ROWS; ++r) {
+				for (int c = 0; c < LCD_COLS; ++c) {
+					_cache[r][c] = ' ';
+				}
 			}
+		} else {
+			_clearPending = true;
 		}
 	}
 
@@ -139,6 +161,9 @@ void DisplayLcd::refresh(void)
 	// 2. Clear the physical screen hardware and reset hardware position
 	if (command(CLEAR_COMMAND) == 0) {
 		delay(5); // Settle time for a screen clear
+		_clearPending = false;
+	} else {
+		_clearPending = true;
 	}
 
 	// Re-upload any custom characters to CGRAM
@@ -160,7 +185,9 @@ void DisplayLcd::refresh(void)
 	// 3. Loop through the entire local cache and dump it directly to hardware
 	for (int r = 0; r < LCD_ROWS; ++r) {
 		// Reposition the physical LCD cursor to the start of this row
-		gotoxySendCmd(0, r);
+		if (gotoxySendCmd(0, r) != 0) {
+			continue;
+		}
 		
 		beginTransmission();
 		for (int c = 0; c < LCD_COLS; ++c) {
@@ -189,7 +216,7 @@ void DisplayLcd::gotoxy(int x, int y)
 }
 
 // Only sends the command to the physical LCD screen
-void DisplayLcd::gotoxySendCmd(int x, int y)
+uint8_t DisplayLcd::gotoxySendCmd(int x, int y)
 {
 	if (x < 0) x = 0;
 	if (x >= LCD_COLS) x = LCD_COLS - 1;
@@ -197,7 +224,7 @@ void DisplayLcd::gotoxySendCmd(int x, int y)
 	if (y >= LCD_ROWS) y = LCD_ROWS - 1;
 
 	int row_offsets[] = {0x00, 0x40, 0x14, 0x54};
-	specialCommand(LCD_SETDDRAMADDR | (x + row_offsets[y]));
+	return specialCommand(LCD_SETDDRAMADDR | (x + row_offsets[y]));
 }
 
 void DisplayLcd::advanceCursor(void)
@@ -214,27 +241,30 @@ void DisplayLcd::advanceCursor(void)
 
 void DisplayLcd::print(char c)
 {
+	retryPendingClear();
 	c = sanitizeLcdChar(c);
 
 	// Check if the hardware character matches what we want to print
 	if (_cache[_cursorY][_cursorX] != c) {
-		// Force physical hardware to align with current cache cursor tracking before writing
-		gotoxySendCmd(_cursorX, _cursorY);
-		
-		beginTransmission();
-		transmitChar(c);
-		if (endTransmission() == 0) {
-			_cache[_cursorY][_cursorX] = c;
+		// Force physical hardware to align with current cache cursor tracking before writing;
+		// only write & commit cache if cursor positioning ACK'd
+		if (gotoxySendCmd(_cursorX, _cursorY) == 0) {
+			beginTransmission();
+			transmitChar(c);
+			if (endTransmission() == 0) {
+				_cache[_cursorY][_cursorX] = c;
+			}
 		}
 	}
 	
-	// Advance position state regardless of whether we physical wrote it
+	// Advance position state regardless of whether we physically wrote it
 	advanceCursor();
 }
 
 void DisplayLcd::print(const char *str)
 {
 	if (str == nullptr) return;
+	retryPendingClear();
 
 	char pendingChars[LCD_COLS];
 	int pendingRow = 0;
@@ -259,20 +289,23 @@ void DisplayLcd::print(const char *str)
 		if (_cache[_cursorY][_cursorX] != c) {
 			// Found a mismatch! If we aren't transmitting yet, position the hardware and start
 			if (!inTransaction) {
-				// Hardware relocation
-				gotoxySendCmd(_cursorX, _cursorY);
-				beginTransmission();
-				pendingRow = _cursorY;
-				pendingStartX = _cursorX;
-				pendingCount = 0;
-				inTransaction = true;
+				// Hardware relocation — only start transmitting if cursor positioning ACK'd
+				if (gotoxySendCmd(_cursorX, _cursorY) == 0) {
+					beginTransmission();
+					pendingRow = _cursorY;
+					pendingStartX = _cursorX;
+					pendingCount = 0;
+					inTransaction = true;
+				}
 			}
 
-			// Stage character for cache commit on ACK and write into the active I2C packet
-			if (pendingCount < LCD_COLS) {
-				pendingChars[pendingCount++] = c;
+			if (inTransaction) {
+				// Stage character for cache commit on ACK and write into the active I2C packet
+				if (pendingCount < LCD_COLS) {
+					pendingChars[pendingCount++] = c;
+				}
+				transmitChar(c);
 			}
-			transmitChar(c);
 		} 
 		else {
 			// This character already matches the cache. 
@@ -301,6 +334,7 @@ void DisplayLcd::print(const std::string &str)
 
 void DisplayLcd::createCustomChar(uint8_t location, const uint8_t* charmap)
 {
+	if (charmap == nullptr) return;
 	location &= 0x07; // OpenLCD has 8 slots available: 0-7
 
 	// Cache custom character pattern in memory
@@ -322,7 +356,7 @@ void DisplayLcd::createCustomChar(uint8_t location, const uint8_t* charmap)
 
 bool DisplayLcd::getEvent(DisplayEvent *event)
 {
-	if (eventQueue.isEmpty())
+	if (event == nullptr || eventQueue.isEmpty())
 		return false;
 		
 	auto e = eventQueue.pop();
@@ -404,62 +438,55 @@ bool DisplayLcd::readKeys(void)
 	// Request 1 byte of data containing button states from the LCD module
 	if (_i2cPort->requestFrom(_i2cAddr, static_cast<uint8_t>(1)) == 1)
 	{
-		uint8_t currentButtonState = _i2cPort->read();
-		
-		// XOR reveals which bits transitioned state since our last check
-		uint8_t changed = currentButtonState ^ _lastButtonState;
+		// Only lower nibble (buttons 1-4 press/release) is consumed by menus;
+		// upper nibble (KEY_LONG) is unused and omitted so it cannot fill eventQueue
+		uint8_t currentButtonState = _i2cPort->read() & 0x0F;
+		uint8_t changed = currentButtonState ^ (_lastButtonState & 0x0F);
 
 		if (changed)
 		{
 			for (int i = 0; i < 4; ++i)
 			{
-				// 1. Process standard lower nibble transitions (Key Down / Key Up)
-				if (changed & (1 << i))
+				const uint8_t mask = static_cast<uint8_t>(1U << i);
+				if (changed & mask)
 				{
-					int eventNum = i + 1; // Map bit index (0-3) to button ID (1-4)
-					
-					// Determine whether it was a press (bit high) or release (bit low)
-					DisplayEventType type = (currentButtonState & (1 << i)) 
-						? DisplayEventType::KEY_PRESS 
+					DisplayEventType type = (currentButtonState & mask)
+						? DisplayEventType::KEY_PRESS
 						: DisplayEventType::KEY_RELEASE;
 
-					DisplayEvent newEvent = {type, eventNum};
-					eventQueue.push(newEvent); // Attempts to push event onto the circular buffer
-				}
-
-				// 2. Process upper nibble transitions (Key Long)
-				// Check if the long press bit changed, and transitioned to HIGH
-				if ((changed & (1 << (i + 4))) && (currentButtonState & (1 << (i + 4))))
-				{
-					// Only process if the corresponding lower nibble bit is also active (pressed)
-					if (currentButtonState & (1 << i))
+					DisplayEvent newEvent = {type, i + 1};
+					// Only commit this bit if push succeeded so a dropped KEY_RELEASE retries next tick
+					if (eventQueue.push(newEvent))
 					{
-						int eventNum = i + 1;
-						DisplayEvent newEvent = {DisplayEventType::KEY_LONG, eventNum};
-						eventQueue.push(newEvent);
+						if (currentButtonState & mask)
+							_lastButtonState |= mask;
+						else
+							_lastButtonState &= static_cast<uint8_t>(~mask);
 					}
 				}
 			}
-			// Update our saved register for the next cycle
-			_lastButtonState = currentButtonState;
 		}
 
 		return true; // I2C request was successful (ACK'd)
 	}
 
-	// I2C request failed (NACK'd): synthesize KEY_RELEASE for any held buttons to stop auto-repeat
+	// I2C request failed (NACK'd): synthesize KEY_RELEASE for any held buttons to stop auto-repeat;
+	// only clear each bit once pushed so a full queue retries on the next poll
 	if (_lastButtonState & 0x0F)
 	{
 		for (int i = 0; i < 4; ++i)
 		{
-			if (_lastButtonState & (1 << i))
+			const uint8_t mask = static_cast<uint8_t>(1U << i);
+			if (_lastButtonState & mask)
 			{
 				DisplayEvent relEvent = {DisplayEventType::KEY_RELEASE, i + 1};
-				eventQueue.push(relEvent);
+				if (eventQueue.push(relEvent))
+				{
+					_lastButtonState &= static_cast<uint8_t>(~mask);
+				}
 			}
 		}
 	}
-	_lastButtonState = 0;
 
 	return false; // I2C request failed (NACK'd)
 }

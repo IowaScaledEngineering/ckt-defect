@@ -20,7 +20,6 @@ class Menu : public std::enable_shared_from_this<Menu>
 		static inline Display *disp = nullptr; // static global access to the display
 		std::string menuName;
 		std::weak_ptr<Menu> parent;
-		Menu *next = nullptr, *prev = nullptr;
 		std::vector<std::shared_ptr<Menu>> children;
 		bool hidden = false;
 
@@ -88,11 +87,6 @@ class Menu : public std::enable_shared_from_this<Menu>
 
 		void addChild(std::shared_ptr<Menu> child)
 		{
-			if(!children.empty())
-			{
-				children.back()->next = child.get();
-				child->prev = children.back().get();
-			}
 			child->parent = weak_from_this();
 			children.push_back(std::move(child));
 		}
@@ -112,17 +106,17 @@ class MenuListSelector : public Menu
 
 class MenuDigitThumbwheel : public Menu
 {
-		uint8_t iDigits, fDigits, curDigit = 0;
+		uint8_t iDigits = 1, fDigits = 0, curDigit = 0;
 		std::string modStr;
-		bool suppressLeadingZeros;
+		bool suppressLeadingZeros = false;
 
 	public:
 		// Constructor for direct pointers
 		template <typename T>
 		MenuDigitThumbwheel(const std::string &name, T *p, bool realTimeUpdate, uint32_t i, uint32_t f, bool suppressLeadingZeros, std::function<void()> onSave = nullptr)
-		    : Menu(name), iDigits(i), fDigits(f), suppressLeadingZeros(suppressLeadingZeros)
+		    : Menu(name), iDigits(static_cast<uint8_t>(i)), fDigits(static_cast<uint8_t>(f)), suppressLeadingZeros(suppressLeadingZeros)
 		{
-			static_assert(std::is_integral<T>::value, "MenuOptionSelector requires an integer type pointer.");
+			static_assert(std::is_integral<T>::value, "MenuDigitThumbwheel requires an integer type pointer.");
 			getFunc32 = [p]() -> uint32_t { return static_cast<uint32_t>(*p); };
 			setFunc32 = [p](uint32_t val) { *p = static_cast<T>(val); };
 			realTime = realTimeUpdate;
@@ -133,7 +127,7 @@ class MenuDigitThumbwheel : public Menu
 		MenuDigitThumbwheel(const std::string &name, std::function<uint32_t()> getter,
 				    std::function<void(uint32_t)> setter, bool realTimeUpdate, uint32_t i, uint32_t f,
 				    bool suppress, std::function<void()> onSave = nullptr)
-		    : Menu(name), iDigits(i), fDigits(f), suppressLeadingZeros(suppress)
+		    : Menu(name), iDigits(static_cast<uint8_t>(i)), fDigits(static_cast<uint8_t>(f)), suppressLeadingZeros(suppress)
 		{
 			getFunc32 = std::move(getter);
 			setFunc32 = std::move(setter);
@@ -147,9 +141,9 @@ class MenuDigitThumbwheel : public Menu
 
 class MenuNumberDial : public Menu
 {
-		int32_t currentVal;
-		int32_t minVal;
-		int32_t maxVal;
+		int32_t currentVal = 0;
+		int32_t minVal = 0;
+		int32_t maxVal = 0;
 		int32_t stepVal = 1;
 		int maxDigits = 0;
 		std::string units = "";
@@ -158,7 +152,7 @@ class MenuNumberDial : public Menu
 		// Constructor for direct pointers
 		template <typename T>
 		MenuNumberDial(const std::string &name, T *p, bool realTimeUpdate, int32_t min, int32_t max, int32_t step = 1, std::string units = "", std::function<void()> onSave = nullptr)
-		    : Menu(name), minVal(min), maxVal(max), stepVal(step), units(units)
+		    : Menu(name), minVal(min <= max ? min : max), maxVal(min <= max ? max : min), stepVal(step > 0 ? step : 1), units(std::move(units))
 		{
 			static_assert(std::is_integral<T>::value, "MenuNumberDial requires an integral type pointer.");
 			getFunc32 = [p]() -> uint32_t { return static_cast<uint32_t>(static_cast<int32_t>(*p)); };
@@ -173,7 +167,7 @@ class MenuNumberDial : public Menu
 		// Constructor using signed std::function callbacks
 		MenuNumberDial(const std::string &name, std::function<int32_t()> getter,
 			       std::function<void(int32_t)> setter, bool realTimeUpdate, int32_t min, int32_t max, int32_t step = 1, std::string units = "", std::function<void()> onSave = nullptr)
-		    : Menu(name), minVal(min), maxVal(max), stepVal(step), units(units)
+		    : Menu(name), minVal(min <= max ? min : max), maxVal(min <= max ? max : min), stepVal(step > 0 ? step : 1), units(std::move(units))
 		{
 			getFunc32 = [g = std::move(getter)]() -> uint32_t { return static_cast<uint32_t>(g()); };
 			setFunc32 = [s = std::move(setter)](uint32_t val) { s(static_cast<int32_t>(val)); };
@@ -191,7 +185,7 @@ class MenuNumberDial : public Menu
 
 class MenuBoolSelector : public Menu
 {
-		bool currentVal;
+		bool currentVal = false;
 		std::string optTrueName;
 		std::string btnTrueName;
 		std::string optFalseName;
@@ -260,15 +254,15 @@ class MenuOptionSelector : public Menu
 class MenuPercentageBar : public Menu
 {
 	private:
-		uint32_t maxVal;
-		uint32_t stepVal;
-		int32_t currentVal;
+		uint32_t maxVal = 100;
+		uint32_t stepVal = 1;
+		int32_t currentVal = 0;
 
 	public:
 		// Constructor for direct pointers
 		template <typename T>
 		MenuPercentageBar(const std::string &name, T *p, bool realTimeUpdate, uint32_t max, uint32_t pcntStep, std::function<void()> onSave = nullptr)
-		    : Menu(name), maxVal(max == 0 ? 100 : max), stepVal(pcntStep)
+		    : Menu(name), maxVal(max == 0 ? 100 : max), stepVal(pcntStep == 0 ? 1 : pcntStep)
 		{
 			static_assert(std::is_integral<T>::value, "MenuPercentageBar requires an integer type pointer.");
 			getFunc32 = [p]() -> uint32_t { return static_cast<uint32_t>(*p); };
@@ -280,7 +274,7 @@ class MenuPercentageBar : public Menu
 		// Constructor using std::function callbacks
 		MenuPercentageBar(const std::string &name, std::function<uint32_t()> getter,
 				  std::function<void(uint32_t)> setter, bool realTimeUpdate, uint32_t max, uint32_t pcntStep, std::function<void()> onSave = nullptr)
-		    : Menu(name), maxVal(max == 0 ? 100 : max), stepVal(pcntStep)
+		    : Menu(name), maxVal(max == 0 ? 100 : max), stepVal(pcntStep == 0 ? 1 : pcntStep)
 		{
 			getFunc32 = std::move(getter);
 			setFunc32 = std::move(setter);

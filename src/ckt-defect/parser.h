@@ -35,3 +35,4 @@ bool parserQueuePush(ParserObject* obj, TickType_t ticksToWait = 0);
 void parserInit(void);
 void parserTerminate(void);
 std::string getDisplayMessage(void);
+bool copyDisplayMessage(std::string& out);

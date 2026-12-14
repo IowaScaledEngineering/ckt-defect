@@ -61,7 +61,7 @@ void setMenuVisible(const std::weak_ptr<Menu>& wp, bool visible)
 }
 } // namespace
 
-void updateAllMenuVisibility(const DetectorConfiguration &cfg)
+static void updateAllMenuVisibility(const DetectorConfiguration &cfg)
 {
 	// Defect Rate Visibilities
 	setMenuVisible(refHotJournalRate, cfg.defectHotJournalEnable);

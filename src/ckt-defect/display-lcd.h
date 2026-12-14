@@ -69,6 +69,7 @@ class DisplayLcd : public Display
 		char _cache[LCD_ROWS][LCD_COLS];
 		int _cursorX;
 		int _cursorY;
+		bool _clearPending;
 
 		// Backlight tracking and caching states
 		bool _backlight;
@@ -86,13 +87,14 @@ class DisplayLcd : public Display
 		void transmitChar(char c);
 		uint8_t endTransmission(void);
 		uint8_t command(uint8_t cmd);
-		void specialCommand(uint8_t cmd);
+		uint8_t specialCommand(uint8_t cmd);
+		void retryPendingClear(void);
 		
 		// Hardware helper to write properties to I2C if conditions change
 		void syncBacklightHardware(void);
 
 		// Hardware positioning helper
-		void gotoxySendCmd(int x, int y);
+		uint8_t gotoxySendCmd(int x, int y);
 		// Helper to automatically advance cursor bounds
 		void advanceCursor(void);
 };

@@ -1,7 +1,20 @@
 #include "menu.h"
 #include <algorithm>
+#include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+
+namespace {
+uint32_t parseThumbwheelValue(const std::string& digits)
+{
+	if (digits.empty()) return 0;
+	char* endptr = nullptr;
+	unsigned long long parsed = std::strtoull(digits.c_str(), &endptr, 10);
+	if (endptr == digits.c_str()) return 0;
+	return (parsed > UINT32_MAX) ? UINT32_MAX : static_cast<uint32_t>(parsed);
+}
+} // namespace
 
 void Menu::formatRow20(char (&buf)[21], const char* text)
 {
@@ -270,10 +283,18 @@ MenuEvent MenuListSelector::update()
 void MenuDigitThumbwheel::onEnter()
 {
 	Menu::onEnter();
-	uint32_t initVal = getValue();
+	uint32_t totalDigits = std::clamp<uint32_t>(static_cast<uint32_t>(iDigits) + fDigits, 1U, 9U);
+	uint32_t maxVal = 1;
+	for (uint32_t d = 0; d < totalDigits; ++d)
+	{
+		maxVal *= 10U;
+	}
+	maxVal -= 1U;
+
+	uint32_t initVal = std::min<uint32_t>(getValue(), maxVal);
 	originalVal = initVal;
 	char buf[24];
-	snprintf(buf, sizeof(buf), "%0*lu", static_cast<int>(iDigits + fDigits), static_cast<unsigned long>(initVal));
+	snprintf(buf, sizeof(buf), "%0*lu", static_cast<int>(totalDigits), static_cast<unsigned long>(initVal));
 	modStr.assign(buf);
 	curDigit = 0;
 }
@@ -295,12 +316,14 @@ MenuEvent MenuDigitThumbwheel::update()
 	bool leading = true;
 	int keepIndex = (int)modStr.length() - (int)fDigits - 1;
 
-	disp->gotoxy(1, 1);
-	disp->print("[");
-	for(uint32_t i = 0; i < modStr.length(); i++)
+	// Assemble row 1 ("[...]") and row 2 ("^") into stack buffers for single I2C prints
+	char valRow[21];
+	size_t valPos = 0;
+	valRow[valPos++] = '[';
+	for(uint32_t i = 0; i < modStr.length() && valPos < 19; i++)
 	{
-		if(fDigits > 0 && i == (modStr.length() - fDigits))
-			disp->print('.');
+		if(fDigits > 0 && i == (modStr.length() - fDigits) && valPos < 19)
+			valRow[valPos++] = '.';
 		char ch = modStr[i];
 		if(suppressLeadingZeros && (int)i < keepIndex)
 		{
@@ -309,40 +332,49 @@ MenuEvent MenuDigitThumbwheel::update()
 			else
 				leading = false;
 		}
-		disp->print(ch);
+		if(valPos < 19)
+			valRow[valPos++] = ch;
 	}
-	disp->print("]");
+	valRow[valPos++] = ']';
+	valRow[valPos] = '\0';
+	disp->gotoxy(1, 1);
+	disp->print(valRow);
 
-	disp->gotoxy(2, 2);
-	for(uint32_t i = 0; i < modStr.length(); i++)
+	char curRow[21];
+	size_t curPos = 0;
+	for(uint32_t i = 0; i < modStr.length() && curPos < 18; i++)
 	{
-		if(fDigits > 0 && i == (modStr.length() - fDigits))
-			disp->print(' ');
-		disp->print(i == curDigit ? '^' : ' ');
+		if(fDigits > 0 && i == (modStr.length() - fDigits) && curPos < 18)
+			curRow[curPos++] = ' ';
+		if(curPos < 18)
+			curRow[curPos++] = (i == curDigit ? '^' : ' ');
 	}
+	curRow[curPos] = '\0';
+	disp->gotoxy(2, 2);
+	disp->print(curRow);
 
 	DisplayEvent ev;
 	if(getMenuInputEvent(&ev))
 	{
 		if(ev.type == DisplayEventType::KEY_PRESS)
 		{
-			if(ev.keyNum == 1)
+			if(ev.keyNum == 1 && !modStr.empty())
 			{
 				modStr[curDigit] = ((modStr[curDigit] - '0' + 1) % 10) + '0';
 				handleButtonPress(1);
 				if(realTime)
 				{
-					setValue(std::stoul(modStr));
+					setValue(parseThumbwheelValue(modStr));
 				}
 			}
-			else if(ev.keyNum == 2)
+			else if(ev.keyNum == 2 && !modStr.empty())
 			{
 				curDigit = (curDigit + 1) % modStr.length();
 				handleButtonPress(2);
 			}
 			else if(ev.keyNum == 3)
 			{
-				applyChange(std::stoul(modStr));
+				applyChange(parseThumbwheelValue(modStr));
 				return MenuEvent::BACK;
 			}
 			else if(ev.keyNum == 4)
@@ -404,21 +436,27 @@ MenuEvent MenuNumberDial::update()
 			switch(ev.keyNum)
 			{
 				case 1:
-					currentVal = std::max(minVal, currentVal - stepVal);
+				{
+					int64_t nextVal = static_cast<int64_t>(currentVal) - static_cast<int64_t>(stepVal);
+					currentVal = static_cast<int32_t>(std::max<int64_t>(minVal, nextVal));
 					handleButtonPress(1);
 					if(realTime)
 					{
 						setValue(static_cast<uint32_t>(currentVal));
 					}
 					break;
+				}
 				case 2:
-					currentVal = std::min(maxVal, currentVal + stepVal);
+				{
+					int64_t nextVal = static_cast<int64_t>(currentVal) + static_cast<int64_t>(stepVal);
+					currentVal = static_cast<int32_t>(std::min<int64_t>(maxVal, nextVal));
 					handleButtonPress(2);
 					if(realTime)
 					{
 						setValue(static_cast<uint32_t>(currentVal));
 					}
 					break;
+				}
 				case 3:
 					applyChange(static_cast<uint32_t>(currentVal));
 					return MenuEvent::BACK;
@@ -583,10 +621,10 @@ MenuEvent MenuOptionSelector::update()
 			switch(ev.keyNum)
 			{
 				case 1:
-					if(currentVal > 0)
+					if(!options.empty() && currentVal > 0)
 						currentVal--;
 					handleButtonPress(1);
-					if(realTime)
+					if(realTime && !options.empty())
 					{
 						setValue(currentVal);
 					}
@@ -595,13 +633,16 @@ MenuEvent MenuOptionSelector::update()
 					if(!options.empty() && currentVal + 1 < options.size())
 						currentVal++;
 					handleButtonPress(2);
-					if(realTime)
+					if(realTime && !options.empty())
 					{
 						setValue(currentVal);
 					}
 					break;
 				case 3:
-					applyChange(currentVal);
+					if(!options.empty())
+					{
+						applyChange(currentVal);
+					}
 					return MenuEvent::BACK;
 				case 4:
 					cancel();
@@ -681,27 +722,26 @@ MenuEvent MenuPercentageBar::update()
 	uint32_t partialBlockWidth = totalSteps % 5;
 	uint32_t emptyBlocks = 15 - fullBlocks - (partialBlockWidth > 0 ? 1 : 0);
 
-	disp->gotoxy(1, 1);
-	disp->print("[");
-
-	// 1. Draw solid complete 5/5 block segments
+	char barBuf[18];
+	size_t barPos = 0;
+	barBuf[barPos++] = '[';
 	for(uint32_t i = 0; i < fullBlocks; i++)
 	{
-		disp->print((char)0x05);
+		barBuf[barPos++] = static_cast<char>(0x05);
 	}
-
-	// 2. Draw fractional remainder block segments if applicable
 	if(partialBlockWidth > 0)
 	{
-		disp->print((char)partialBlockWidth);
+		barBuf[barPos++] = static_cast<char>(partialBlockWidth);
 	}
-
-	// 3. Draw remaining space padding to keep layout stable
 	for(uint32_t i = 0; i < emptyBlocks; i++)
 	{
-		disp->print(' ');
+		barBuf[barPos++] = ' ';
 	}
-	disp->print("]");
+	barBuf[barPos++] = ']';
+	barBuf[barPos] = '\0';
+
+	disp->gotoxy(1, 1);
+	disp->print(barBuf);
 
 	// Center aligned value text on row 2
 	char textBuf[16];

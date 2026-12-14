@@ -394,11 +394,20 @@ void parserTerminate(void)
 std::string getDisplayMessage(void)
 {
 	std::string safeCopy;
+	copyDisplayMessage(safeCopy);
+	return safeCopy;
+}
 
+bool copyDisplayMessage(std::string& out)
+{
 	if (displayMutex != NULL && xSemaphoreTake(displayMutex, portMAX_DELAY) == pdTRUE)
 	{
-		safeCopy = displayMessage;
+		out.assign(displayMessage);
 		xSemaphoreGive(displayMutex);
 	}
-	return safeCopy;
+	else
+	{
+		out.clear();
+	}
+	return !out.empty();
 }

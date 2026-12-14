@@ -188,27 +188,27 @@ void loadConfiguration(DetectorConfiguration* cfg)
 	cfg->minTemperatureC = std::clamp(loadedMinTempC, static_cast<float>(TEMPERATURE_MIN), static_cast<float>(TEMPERATURE_MAX));
 	cfg->maxTemperatureC = std::clamp(loadedMaxTempC, static_cast<float>(TEMPERATURE_MIN), static_cast<float>(TEMPERATURE_MAX));
 
-	// Defects
+	// Defects (clamped to valid 6-digit UI/config bounds against corrupt NVS)
 	cfg->defectHotJournalEnable = preferences.getBool("hjEn", DEFECT_HJ_EN_DEFAULT);
-	cfg->defectHotJournalAxleRate = preferences.getUInt("hjRate", DEFECT_HJ_RATE_DEFAULT);
+	cfg->defectHotJournalAxleRate = std::clamp<uint32_t>(preferences.getUInt("hjRate", DEFECT_HJ_RATE_DEFAULT), 1U, 999999U);
 
 	cfg->defectHotWheelEnable = preferences.getBool("hwEn", DEFECT_HW_EN_DEFAULT);
-	cfg->defectHotWheelAxleRate = preferences.getUInt("hwRate", DEFECT_HW_RATE_DEFAULT);
+	cfg->defectHotWheelAxleRate = std::clamp<uint32_t>(preferences.getUInt("hwRate", DEFECT_HW_RATE_DEFAULT), 1U, 999999U);
 
 	cfg->defectHighImpactWheelEnable = preferences.getBool("hiwEn", DEFECT_HIW_EN_DEFAULT);
-	cfg->defectHighImpactWheelAxleRate = preferences.getUInt("hiwRate", DEFECT_HIW_RATE_DEFAULT);
+	cfg->defectHighImpactWheelAxleRate = std::clamp<uint32_t>(preferences.getUInt("hiwRate", DEFECT_HIW_RATE_DEFAULT), 1U, 999999U);
 
 	cfg->defectDraggingEquipmentEnable = preferences.getBool("deEn", DEFECT_DE_EN_DEFAULT);
-	cfg->defectDraggingEquipmentAxleRate = preferences.getUInt("deRate", DEFECT_DE_RATE_DEFAULT);
+	cfg->defectDraggingEquipmentAxleRate = std::clamp<uint32_t>(preferences.getUInt("deRate", DEFECT_DE_RATE_DEFAULT), 1U, 999999U);
 
 	cfg->defectHighLoadEnable = preferences.getBool("hlEn", DEFECT_HL_EN_DEFAULT);
-	cfg->defectHighLoadAxleRate = preferences.getUInt("hlRate", DEFECT_HL_RATE_DEFAULT);
+	cfg->defectHighLoadAxleRate = std::clamp<uint32_t>(preferences.getUInt("hlRate", DEFECT_HL_RATE_DEFAULT), 1U, 999999U);
 
 	cfg->defectWideLoadEnable = preferences.getBool("wlEn", DEFECT_WL_EN_DEFAULT);
-	cfg->defectWideLoadAxleRate = preferences.getUInt("wlRate", DEFECT_WL_RATE_DEFAULT);
+	cfg->defectWideLoadAxleRate = std::clamp<uint32_t>(preferences.getUInt("wlRate", DEFECT_WL_RATE_DEFAULT), 1U, 999999U);
 
 	cfg->defectIntegrityEnable = preferences.getBool("intgEn", DEFECT_INTEGRITY_EN_DEFAULT);
-	cfg->defectIntegrityTrainRate = preferences.getUInt("intgRate", DEFECT_INTEGRITY_RATE_DEFAULT);
+	cfg->defectIntegrityTrainRate = std::clamp<uint32_t>(preferences.getUInt("intgRate", DEFECT_INTEGRITY_RATE_DEFAULT), 0U, 999999U);
 
 	// Messages
 	cfg->entranceMessageEnable = preferences.getBool("entMsgEn", ENTRANCE_MSG_EN_DEFAULT);

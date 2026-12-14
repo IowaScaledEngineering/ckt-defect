@@ -80,16 +80,18 @@ void MenuHome::onEnter()
 int MenuHome::getLastSpokenTrack() const
 {
 	int bestIdx = -1;
-	unsigned long latestTime = 0;
+	unsigned long bestAge = 0;
+	const unsigned long now = millis();
 
 	for (int i = 0; i < NUM_TRACKS; i++)
 	{
 		if (!data[i].lastSpokenMsg.empty())
 		{
-			if (bestIdx == -1 || data[i].lastSpokenMsgTime > latestTime)
+			unsigned long age = now - data[i].lastSpokenMsgTime;
+			if (bestIdx == -1 || age < bestAge)
 			{
 				bestIdx = i;
-				latestTime = data[i].lastSpokenMsgTime;
+				bestAge = age;
 			}
 		}
 	}
@@ -208,8 +210,7 @@ MenuEvent MenuHome::update()
 		case MenuHomeState::STANDBY:
 			renderHomeUI("STANDBY");
 
-			dispString = getDisplayMessage();
-			if(!dispString.empty())
+			if(copyDisplayMessage(dispString))
 			{
 				backlightState = true;
 				delayBacklightOff = false;
@@ -227,14 +228,13 @@ MenuEvent MenuHome::update()
 			backlightState = true;
 			renderHomeUI("ACTIVE");
 
-			dispString = getDisplayMessage();
-			if(!dispString.empty())
+			if(copyDisplayMessage(dispString))
 			{
 				state = MenuHomeState::MESSAGE;
 			}
 			else if(!active)
 			{
-				if (parserQueueEmpty() && audioQueueEmpty())
+				if (parserQueueEmpty() && audioQueueEmpty() && !audioIsPlaying())
 				{
 					backlightState = false;
 					backlightDelayStartTime = millis();
@@ -246,7 +246,7 @@ MenuEvent MenuHome::update()
 			break;
 
 		case MenuHomeState::MESSAGE:
-			if(!dispString.empty())
+			if(copyDisplayMessage(dispString))
 			{
 				renderMessage(dispString);
 				lastDisplayedMessage = dispString;
@@ -254,20 +254,18 @@ MenuEvent MenuHome::update()
 			else
 			{
 				renderMessage(lastDisplayedMessage);
-				if (parserQueueEmpty() && audioQueueEmpty())
+				if (parserQueueEmpty() && audioQueueEmpty() && !audioIsPlaying())
 				{
 					waitStartTime = millis();
 					state = MenuHomeState::WAIT;
 				}
 			}
-			dispString = getDisplayMessage();  // Fetch for next time around
 
 			break;
 
 		case MenuHomeState::WAIT:
 		{
-			dispString = getDisplayMessage();
-			if(!dispString.empty())
+			if(copyDisplayMessage(dispString))
 			{
 				state = MenuHomeState::MESSAGE;
 				break;
@@ -423,14 +421,15 @@ MenuEvent MenuHome::update()
 							backlightState = true;
 							delayBacklightOff = false;
 							disp->backlightOn();
+
+							unsigned long now = millis();
+							waitStartTime = now; // Reset wait timer on repeat press
+							data[trackIdx].lastSpokenMsgTime = now; // Reset repeat timeout timer
 						}
 						else
 						{
 							delete obj;
 						}
-
-						waitStartTime = millis(); // Reset wait timer on repeat press
-						data[trackIdx].lastSpokenMsgTime = millis(); // Reset repeat timeout timer
 					}
 					break;
 				}
@@ -504,22 +503,26 @@ MenuEvent MenuVolume::update()
 	uint32_t partialBlockWidth = totalSteps % 5;
 	uint32_t emptyBlocks = 15 - fullBlocks - (partialBlockWidth > 0 ? 1 : 0);
 
-	disp->gotoxy(1, 1);
-	disp->print("[");
-
+	char barBuf[18];
+	size_t barPos = 0;
+	barBuf[barPos++] = '[';
 	for(uint32_t i = 0; i < fullBlocks; i++)
 	{
-		disp->print((char)0x05);
+		barBuf[barPos++] = static_cast<char>(0x05);
 	}
 	if(partialBlockWidth > 0)
 	{
-		disp->print((char)partialBlockWidth);
+		barBuf[barPos++] = static_cast<char>(partialBlockWidth);
 	}
 	for(uint32_t i = 0; i < emptyBlocks; i++)
 	{
-		disp->print(' ');
+		barBuf[barPos++] = ' ';
 	}
-	disp->print("]");
+	barBuf[barPos++] = ']';
+	barBuf[barPos] = '\0';
+
+	disp->gotoxy(1, 1);
+	disp->print(barBuf);
 
 	// --- Custom Value Text Formatting (Line 2) ---
 	char textBuf[21];
@@ -644,8 +647,7 @@ MenuEvent MenuVocabTest::update()
 	disp->gotoxy(0, 1);
 	if (vocabGetSize() > 0)
 	{
-		std::string name = vocabGetName(currentIndex);
-		formatCentered20(rowBuf, name.c_str());
+		formatCentered20(rowBuf, vocabGetNameCStr(currentIndex));
 		disp->print(rowBuf);
 	}
 	else
