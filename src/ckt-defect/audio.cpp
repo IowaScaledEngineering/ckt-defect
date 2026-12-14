@@ -765,6 +765,7 @@ void audioInit(void)
 	i2s_chan_config_t chan_cfg = I2S_CHANNEL_DEFAULT_CONFIG(I2S_NUM_AUTO, I2S_ROLE_MASTER);
 	chan_cfg.dma_frame_num = I2S_NFRAMES;
 	chan_cfg.dma_desc_num = I2S_NBUFFERS;
+	chan_cfg.auto_clear = true;  // Output silence instead of repeating last DMA buffer on underrun (e.g. SD card removal)
 	Serial.print("dma_frame_num: ");
 	Serial.println(chan_cfg.dma_frame_num);
 	Serial.print("dma_desc_num: ");
