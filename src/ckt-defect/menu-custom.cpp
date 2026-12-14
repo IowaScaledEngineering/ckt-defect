@@ -212,6 +212,7 @@ MenuEvent MenuHome::update()
 
 			if(copyDisplayMessage(dispString))
 			{
+				lastDisplayedMessage = dispString;
 				backlightState = true;
 				delayBacklightOff = false;
 				disp->backlightOn();
@@ -230,6 +231,7 @@ MenuEvent MenuHome::update()
 
 			if(copyDisplayMessage(dispString))
 			{
+				lastDisplayedMessage = dispString;
 				state = MenuHomeState::MESSAGE;
 			}
 			else if(!active)
@@ -267,6 +269,7 @@ MenuEvent MenuHome::update()
 		{
 			if(copyDisplayMessage(dispString))
 			{
+				lastDisplayedMessage = dispString;
 				backlightState = true;
 				delayBacklightOff = false;
 				disp->backlightOn();
@@ -280,7 +283,7 @@ MenuEvent MenuHome::update()
 			{
 				backlightState = false;
 				backlightDelayStartTime = millis();
-				delayBacklightOff = true;
+				delayBacklightOff = disp->getBacklight();
 				int trackIdx = getLastSpokenTrack();
 				if (trackIdx >= 0)
 				{
@@ -358,10 +361,7 @@ MenuEvent MenuHome::update()
 				case 1: // Toggle Backlight (STANDBY, MESSAGE, WAIT)
 					if(state != MenuHomeState::ACTIVE && !muteState)
 					{
-						if(delayBacklightOff)
-							backlightState = false;
-						else
-							backlightState = !backlightState;
+						backlightState = !disp->getBacklight();
 						delayBacklightOff = false;  // Force immediate change
 						if (backlightState)
 							disp->backlightOn();

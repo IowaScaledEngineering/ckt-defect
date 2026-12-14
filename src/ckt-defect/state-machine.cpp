@@ -299,7 +299,7 @@ void DetectorStateMachine::update()
 			break;
 
 		case DetectorState::ENTRANCE_AXLES:
-			if( !data->axleDetect && !data->irDetect )
+			if( !data->axleDetect )
 			{
 				// We didn't get enough axles and everything has timed out (maybe a hand waved over the sensor)
 				transitionTo(DetectorState::RESET);
@@ -354,9 +354,9 @@ void DetectorStateMachine::update()
 					}
 				}
 			}
-			else if(!data->axleDetect && !data->irDetect)
+			else if(!data->axleDetect)
 			{
-				// State machines have timed out.  IR is part of the logic to allow an IR sensor to keep the detector alive.
+				// AxleStateMachine has timed out (it already enforces !data->irDetect for IR keepalive)
 				if(data->axleInput1 || data->axleInput2)
 				{
 					// Debounced axle inputs are high, assume they are blocked
@@ -405,7 +405,7 @@ void DetectorStateMachine::update()
 				// We have enough axles, so let's continue
 				transitionTo(DetectorState::AXLE_COUNT);
 			}
-			else if(!data->axleDetect && !data->irDetect)
+			else if(!data->axleDetect)
 			{
 				// Timed out before min axles
 				if(data->axleInput1 || data->axleInput2)
@@ -429,7 +429,7 @@ void DetectorStateMachine::update()
 				Serial.println(data->axleTime);
 				transitionTo(DetectorState::AXLE_DEFECT);
 			}
-			else if(!data->axleDetect && !data->irDetect)
+			else if(!data->axleDetect)
 			{
 				// Timed out
 				if(data->axleInput1 || data->axleInput2)
