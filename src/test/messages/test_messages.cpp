@@ -681,6 +681,18 @@ int main() {
 		assertLength(minIntStr == "-2147483648",
 		             "intToString(INT32_MIN) formats cleanly without signed overflow UB",
 		             minIntStr, "-2147483648");
+
+		// Self-referential #tooslow expansion guard (Pass 4 / 4.9): prevent exponential fan-out
+		DetectorConfiguration selfSlowCfg{};
+		DataBundle selfSlowData{};
+		selfSlowData.tooSlow = true;
+		MessageBundle selfSlowBundle;
+		selfSlowBundle.tooSlowMsg = "slow #tooslow #tooslow #tooslow #tooslow #tooslow";
+		std::string selfSlowOut;
+		transformMessage("prefix #tooslow suffix", selfSlowOut, selfSlowCfg, selfSlowData, 0, true, &selfSlowBundle);
+		assertLength(selfSlowOut == "prefix slow      suffix",
+		             "Self-referential #tooslow stops re-expanding inside tooSlowMsg (no exponential fan-out)",
+		             selfSlowOut, "prefix slow      suffix");
 	}
 
 	std::cout << "\nTrain Length Test Summary: "

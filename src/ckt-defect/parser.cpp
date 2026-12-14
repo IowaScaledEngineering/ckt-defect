@@ -272,7 +272,7 @@ static void parseTask(void *args)
 							bool pushed = false;
 setTestPoint(TP1);
 							// Block until audioPump pops the previous word (50 ms timeout to check killParser)
-							while(!killParser.load(std::memory_order_acquire))
+							while(!killParser.load(std::memory_order_acquire) && audioIsReady())
 							{
 								if(audioQueuePush(&wavSound, pdMS_TO_TICKS(50)))
 								{

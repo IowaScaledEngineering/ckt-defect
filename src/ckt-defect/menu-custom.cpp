@@ -267,6 +267,9 @@ MenuEvent MenuHome::update()
 		{
 			if(copyDisplayMessage(dispString))
 			{
+				backlightState = true;
+				delayBacklightOff = false;
+				disp->backlightOn();
 				state = MenuHomeState::MESSAGE;
 				break;
 			}

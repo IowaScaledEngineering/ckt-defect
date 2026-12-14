@@ -121,7 +121,8 @@ static void IRAM_ATTR axleIsrHandler(void *arg)
 		if (exitAxleCount[track] < axleCount[track] &&
 		    (time - lastExitAxleTime[track]) > minAxleTimeMicroseconds)
 		{
-			exitDeltaMicros[track] = time - currentAxleTime[track];
+			unsigned long exitDelta = time - currentAxleTime[track];
+			exitDeltaMicros[track] = (exitDelta > 0) ? exitDelta : 1;
 			exitAxleCount[track] = exitAxleCount[track] + 1;
 			lastExitAxleTime[track] = time;
 		}

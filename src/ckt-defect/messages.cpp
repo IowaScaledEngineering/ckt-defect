@@ -173,7 +173,7 @@ static void formatStringField(std::string& dest, const std::string& src, int32_t
 }
 
 
-void transformMessage(const std::string& inputMessage, std::string& outputMessage, const DetectorConfiguration& cfg, const DataBundle& data, uint8_t trackNum, bool breakDigits, const MessageBundle* msgs, int depth)
+void transformMessage(const std::string& inputMessage, std::string& outputMessage, const DetectorConfiguration& cfg, const DataBundle& data, uint8_t trackNum, bool breakDigits, const MessageBundle* msgs, int depth, bool inTooSlow)
 {
 	outputMessage.clear();
 	if (depth > 5)
@@ -504,18 +504,21 @@ void transformMessage(const std::string& inputMessage, std::string& outputMessag
 
 				if (data.tooSlow)
 				{
-					std::string rawTooSlow = breakDigits ? (msgs != nullptr && !msgs->tooSlowMsg.empty() ? msgs->tooSlowMsg : "train 2 slow")
-					                                     : (msgs != nullptr && !msgs->tooSlowDisplayMsg.empty() ? msgs->tooSlowDisplayMsg : "TRAIN TOO SLOW");
-					std::string evaluatedTooSlow;
-					transformMessage(rawTooSlow, evaluatedTooSlow, cfg, data, trackNum, breakDigits, msgs, depth + 1);
-					outputMessage += evaluatedTooSlow;
+					if (!inTooSlow)
+					{
+						std::string rawTooSlow = breakDigits ? (msgs != nullptr && !msgs->tooSlowMsg.empty() ? msgs->tooSlowMsg : "train 2 slow")
+						                                     : (msgs != nullptr && !msgs->tooSlowDisplayMsg.empty() ? msgs->tooSlowDisplayMsg : "TRAIN TOO SLOW");
+						std::string evaluatedTooSlow;
+						transformMessage(rawTooSlow, evaluatedTooSlow, cfg, data, trackNum, breakDigits, msgs, depth + 1, true);
+						outputMessage += evaluatedTooSlow;
+					}
 				}
 				else
 				{
 					if (!fallbackText.empty())
 					{
 						std::string evaluatedFallback;
-						transformMessage(fallbackText, evaluatedFallback, cfg, data, trackNum, breakDigits, msgs, depth + 1);
+						transformMessage(fallbackText, evaluatedFallback, cfg, data, trackNum, breakDigits, msgs, depth + 1, inTooSlow);
 						outputMessage += evaluatedFallback;
 					}
 				}

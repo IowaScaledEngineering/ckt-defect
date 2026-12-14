@@ -120,6 +120,7 @@ typedef enum
 static std::atomic<PlayerState> playerState{PLAYER_IDLE};
 static std::atomic<bool> stopPlayer{false};
 static std::atomic<bool> killPlayer{false};
+static std::atomic<bool> audioReady{false};
 
 static std::atomic<bool> unmute{false};
 static std::atomic<uint8_t> audioVolumeStep{VOL_STEP_NOM};
@@ -254,6 +255,12 @@ void audioStopPlaying(void)
 bool audioIsPlaying(void)
 {
 	return (PLAYER_IDLE != playerState.load(std::memory_order_acquire));
+}
+
+
+bool audioIsReady(void)
+{
+	return audioReady.load(std::memory_order_acquire);
 }
 
 
@@ -710,7 +717,10 @@ clrTestPoint(TP0);
 				audioDisableOutput();
 				noiseFilter.reset();
 				oldSampleRate = 0;
-				stopPlayer.store(false, std::memory_order_release);
+				if(stopPlayer.exchange(false, std::memory_order_acq_rel))
+				{
+					drainAudioQueue();
+				}
 				playerState.store(PLAYER_IDLE, std::memory_order_release);
 				break;
 			}
@@ -741,6 +751,7 @@ clrTestPoint(TP0);
 
 void audioInit(void)
 {
+	audioReady.store(false, std::memory_order_release);
 	gpio_config_t io_conf = {};
 
 	io_conf.intr_type = GPIO_INTR_DISABLE;
@@ -831,11 +842,16 @@ void audioInit(void)
 		vQueueDelete(wavSoundQueue);
 		wavSoundQueue = NULL;
 	}
+	else
+	{
+		audioReady.store(true, std::memory_order_release);
+	}
 }
 
 
 void audioTerminate(void)
 {
+	audioReady.store(false, std::memory_order_release);
 	gpio_set_level(I2S_SD, 0);	// Disable amplifier
 	if(NULL != audioPumpHandle)
 	{

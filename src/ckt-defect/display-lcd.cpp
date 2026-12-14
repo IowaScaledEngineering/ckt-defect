@@ -159,7 +159,8 @@ void DisplayLcd::refresh(void)
 	syncBacklightHardware();
 
 	// 2. Clear the physical screen hardware and reset hardware position
-	if (command(CLEAR_COMMAND) == 0) {
+	const bool cleared = (command(CLEAR_COMMAND) == 0);
+	if (cleared) {
 		delay(5); // Settle time for a screen clear
 		_clearPending = false;
 	} else {
@@ -185,16 +186,22 @@ void DisplayLcd::refresh(void)
 	// 3. Loop through the entire local cache and dump it directly to hardware
 	for (int r = 0; r < LCD_ROWS; ++r) {
 		// Reposition the physical LCD cursor to the start of this row
-		if (gotoxySendCmd(0, r) != 0) {
-			continue;
+		bool rowOk = (gotoxySendCmd(0, r) == 0);
+		if (rowOk) {
+			beginTransmission();
+			for (int c = 0; c < LCD_COLS; ++c) {
+				// Stream the cached characters line-by-line straight into the I2C transaction
+				transmitChar(_cache[r][c]);
+			}
+			rowOk = (endTransmission() == 0);
 		}
-		
-		beginTransmission();
-		for (int c = 0; c < LCD_COLS; ++c) {
-			// Stream the cached characters line-by-line straight into the I2C transaction
-			transmitChar(_cache[r][c]);
+		if (!rowOk && cleared) {
+			// Hardware row was blanked by CLEAR_COMMAND but failed to repaint;
+			// clear _cache[r] so the next 100 Hz tick repaints it automatically
+			for (int c = 0; c < LCD_COLS; ++c) {
+				_cache[r][c] = ' ';
+			}
 		}
-		endTransmission();
 	}
 
 	// 4. Align internal tracking states back to the hardware home position
@@ -244,8 +251,8 @@ void DisplayLcd::print(char c)
 	retryPendingClear();
 	c = sanitizeLcdChar(c);
 
-	// Check if the hardware character matches what we want to print
-	if (_cache[_cursorY][_cursorX] != c) {
+	// Skip I2C writes if a clear is still pending or cache already matches
+	if (!_clearPending && _cache[_cursorY][_cursorX] != c) {
 		// Force physical hardware to align with current cache cursor tracking before writing;
 		// only write & commit cache if cursor positioning ACK'd
 		if (gotoxySendCmd(_cursorX, _cursorY) == 0) {
@@ -271,6 +278,8 @@ void DisplayLcd::print(const char *str)
 	int pendingStartX = 0;
 	int pendingCount = 0;
 	bool inTransaction = false;
+	// Short-circuit further I2C attempts for this string if clear is pending or any transaction NACKs
+	bool busError = _clearPending;
 
 	auto flushTransaction = [&]() {
 		if (!inTransaction) return;
@@ -278,6 +287,8 @@ void DisplayLcd::print(const char *str)
 			for (int k = 0; k < pendingCount; ++k) {
 				_cache[pendingRow][pendingStartX + k] = pendingChars[k];
 			}
+		} else {
+			busError = true;
 		}
 		pendingCount = 0;
 		inTransaction = false;
@@ -286,7 +297,7 @@ void DisplayLcd::print(const char *str)
 	while (*str) {
 		char c = sanitizeLcdChar(*str);
 
-		if (_cache[_cursorY][_cursorX] != c) {
+		if (!busError && _cache[_cursorY][_cursorX] != c) {
 			// Found a mismatch! If we aren't transmitting yet, position the hardware and start
 			if (!inTransaction) {
 				// Hardware relocation — only start transmitting if cursor positioning ACK'd
@@ -296,6 +307,8 @@ void DisplayLcd::print(const char *str)
 					pendingStartX = _cursorX;
 					pendingCount = 0;
 					inTransaction = true;
+				} else {
+					busError = true;
 				}
 			}
 
@@ -308,7 +321,7 @@ void DisplayLcd::print(const char *str)
 			}
 		} 
 		else {
-			// This character already matches the cache. 
+			// This character already matches the cache (or bus errored).
 			// If we were actively streaming a mismatched block, send it over I2C now before we skip ahead.
 			flushTransaction();
 		}
@@ -369,18 +382,14 @@ bool DisplayLcd::getEvent(DisplayEvent *event)
 
 void DisplayLcd::backlightOn(void)
 {
-	if (!_backlight) {
-		_backlight = true;
-		syncBacklightHardware();
-	}
+	_backlight = true;
+	syncBacklightHardware();
 }
 
 void DisplayLcd::backlightOff(void)
 {
-	if (_backlight) {
-		_backlight = false;
-		syncBacklightHardware();
-	}
+	_backlight = false;
+	syncBacklightHardware();
 }
 
 bool DisplayLcd::getBacklight(void) const
@@ -390,10 +399,8 @@ bool DisplayLcd::getBacklight(void) const
 
 void DisplayLcd::setBrightness(uint8_t value)
 {
-	if (_brightnessValue != value) {
-		_brightnessValue = value;
-		syncBacklightHardware();
-	}
+	_brightnessValue = value;
+	syncBacklightHardware();
 }
 
 uint8_t DisplayLcd::getBrightness(void) const

@@ -109,7 +109,10 @@ void AxleStateMachine::update()
 			data->axleCount = 0;
 			data->newAxle = false;
 			data->axleDetect = false;
-			transitionTo(AxleState::IDLE);
+			if (!data->active)
+			{
+				transitionTo(AxleState::IDLE);
+			}
 			break;
 
 		case AxleState::IDLE:
