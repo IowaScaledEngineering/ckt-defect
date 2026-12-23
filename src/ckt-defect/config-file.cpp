@@ -723,8 +723,8 @@ void freezeOnError(DisplayLcd* lcd, int lineNum, const std::string& errTitle, co
 		lcd->print("REBOOT");
 	}
 
-	Sound* hornSound = sfxGetSound("horn");
-	int honksRemaining = (hornSound != nullptr) ? 2 : 0;
+	Sound* sadSound = sfxGetSound("sad");
+	int honksRemaining = (sadSound != nullptr) ? 1 : 0;
 	bool audioStarted = false;
 	if (honksRemaining > 0)
 	{
@@ -745,7 +745,7 @@ void freezeOnError(DisplayLcd* lcd, int lineNum, const std::string& errTitle, co
 			audioProcessVolume();
 			if (honksRemaining > 0)
 			{
-				WavSound ws = { hornSound, honksRemaining > 1, false };
+				WavSound ws = { sadSound, honksRemaining > 1, false };
 				if (audioQueuePush(&ws, 0))
 				{
 					honksRemaining--;

@@ -59,8 +59,10 @@ Sound* sfxGetSound(const std::string& name)
 }
 
 #include "sfx/PneumaticHornDouble3-16k.h"
+#include "sfx/sad-french-horn.h"
 
 void loadSfx(void)
 {
 	sfx.push_back(new MemSound("horn", sfx_horn, sfx_horn_len, 16000));
+	sfx.push_back(new MemSound("sad", sfx_sad, sfx_sad_len, 16000));
 }
