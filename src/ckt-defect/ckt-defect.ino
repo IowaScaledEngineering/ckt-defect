@@ -76,6 +76,10 @@ void setup()
 	ioInit();
 
 	Wire.begin(SDA, SCL);
+	// Optional: reduce I2C drive strength from default GPIO_DRIVE_CAP_2 (~20 mA)
+	// to GPIO_DRIVE_CAP_0 (~5 mA) to slow falling edges and reduce SDA/SCL crosstalk.
+	//gpio_set_drive_capability(SDA, GPIO_DRIVE_CAP_0);
+	//gpio_set_drive_capability(SCL, GPIO_DRIVE_CAP_0);
 
 	esp_task_wdt_config_t twdt_config = {
 		.timeout_ms = TWDT_TIMEOUT_MS,
