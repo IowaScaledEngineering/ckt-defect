@@ -36,7 +36,7 @@ define ESP_TOUCH_RESET
 	@bash -c 'sleep 0.5; echo "Done!"'
 endef
 
-.PHONY: help check-version generate-codec compile compile-verbose upload upload-fresh release flash terminal clean
+.PHONY: help check-version generate-codec compile compile-verbose upload upload-fresh release flash terminal clean check-clean
 
 help:
 	@echo "make compile........ Build $(BASE_NAME) (runs generate-codec first)"
@@ -87,11 +87,20 @@ upload-fresh:
 		0xe000 $(BUILD_DIR)/boot_app0.bin \
 		0x10000 $(BUILD_DIR)/$(BASE_NAME).ino.bin
 
-release: check-version
+check-clean:
+	@if [ -n "$$(git status --porcelain .)" ]; then \
+		echo "Error: uncommitted or untracked changes exist in src/. Commit or clean them before running release-build:"; \
+		git status --short .; \
+		exit 1; \
+	fi
+
+release-build: check-version check-clean
 	$(COMPILE) --clean
 	mkdir -p $(RELEASE_DIR)
 	cp $(BUILD_DIR)/$(BASE_NAME).ino.merged.bin $(RELEASE_BIN)
 	@echo "Release binary created: $(RELEASE_BIN) (version $(REV), git $(GITREV))"
+
+release: release-build
 
 flash:
 	$(ESP_TOUCH_RESET)
