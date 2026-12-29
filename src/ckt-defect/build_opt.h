@@ -1,0 +1,3 @@
+-DUSB_MANUFACTURER="\"Iowa Scaled Engineering\""
+-DUSB_PRODUCT="\"Talking Defect Detector\""
+-DUSB_SERIAL="\"__MAC__\""

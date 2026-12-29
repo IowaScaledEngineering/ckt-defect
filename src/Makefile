@@ -17,7 +17,11 @@ REV    := $(shell GIT_DISCOVERY_ACROSS_FILESYSTEM=1 ./git-revision.sh 2>/dev/nul
 
 #BOARD     = esp32:esp32:esp32s2:CDCOnBoot=cdc,UploadMode=cdc,PSRAM=enabled,PartitionScheme=huge_app
 BOARD     = esp32:esp32:esp32s2:CDCOnBoot=cdc,UploadMode=cdc,PSRAM=enabled
-OPTIONS   = --build-property upload.maximum_size=4128768 --build-property compiler.cpp.extra_flags='-DGIT_REV="$(GITREV)" -DVERSION_STRING="$(REV)"' --build-property compiler.optimization_flags=-O2 --libraries ckt-defect/menu/
+OPTIONS   = --build-property upload.maximum_size=4128768 \
+            --build-property compiler.cpp.extra_flags='-DGIT_REV="$(GITREV)" -DVERSION_STRING="$(REV)" -DWRAP_TINYUSB_STRING_DESC' \
+            --build-property compiler.c.elf.extra_flags='-Wl,--wrap=tinyusb_add_string_descriptor' \
+            --build-property compiler.optimization_flags=-O2 \
+            --libraries ckt-defect/menu/
 PORT     ?= /dev/ttyACM0
 
 ARDUINO   = arduino-cli
@@ -36,14 +40,15 @@ define ESP_TOUCH_RESET
 	@bash -c 'sleep 0.5; echo "Done!"'
 endef
 
-.PHONY: help check-version generate-codec compile compile-verbose upload upload-fresh flash terminal clean check-clean
+.PHONY: help check-version generate-codec compile compile-clean compile-verbose upload upload-fresh flash terminal check-clean release-build
 
 help:
 	@echo "make compile........ Build $(BASE_NAME) (runs generate-codec first)"
+	@echo "make compile-clean.. Clean build $(BASE_NAME) (rebuilds core/build_opt.h)"
 	@echo "make generate-codec. Run config generator & NVM coverage verifier"
 	@echo "make upload......... Flash the application firmware"
 	@echo "make upload-fresh... Flash all the firmware"
-	@echo "make release........ Create merged .bin file"
+	@echo "make release-build.. Clean build and package merged release binary"
 	@echo "make flash.......... Flash merged .bin file, provide file as BIN variable"
 	@echo "make terminal....... Open uart terminal"
 
@@ -68,6 +73,9 @@ generate-codec:
 
 compile: check-version generate-codec
 	$(COMPILE)
+
+compile-clean: check-version generate-codec
+	$(COMPILE) --clean
 
 compile-verbose: check-version generate-codec
 	$(COMPILE) -v
@@ -106,6 +114,3 @@ flash:
 
 terminal:
 	miniterm.py $(PORT) 115200
-
-clean:
-	rm -r $(BUILD_DIR)
