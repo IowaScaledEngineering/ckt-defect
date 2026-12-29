@@ -100,8 +100,6 @@ release-build: check-version check-clean
 	cp $(BUILD_DIR)/$(BASE_NAME).ino.merged.bin $(RELEASE_BIN)
 	@echo "Release binary created: $(RELEASE_BIN) (version $(REV), git $(GITREV))"
 
-release: release-build
-
 flash:
 	$(ESP_TOUCH_RESET)
 	esptool --chip esp32s2 --port $(PORT) --baud 921600 --before default-reset --after hard-reset write-flash 0x0 $(BIN)
