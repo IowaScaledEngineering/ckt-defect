@@ -36,7 +36,7 @@ define ESP_TOUCH_RESET
 	@bash -c 'sleep 0.5; echo "Done!"'
 endef
 
-.PHONY: help check-version generate-codec compile compile-verbose upload upload-fresh release flash terminal clean check-clean
+.PHONY: help check-version generate-codec compile compile-verbose upload upload-fresh flash terminal clean check-clean
 
 help:
 	@echo "make compile........ Build $(BASE_NAME) (runs generate-codec first)"
