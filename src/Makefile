@@ -18,7 +18,7 @@ REV    := $(shell GIT_DISCOVERY_ACROSS_FILESYSTEM=1 ./git-revision.sh 2>/dev/nul
 #BOARD     = esp32:esp32:esp32s2:CDCOnBoot=cdc,UploadMode=cdc,PSRAM=enabled,PartitionScheme=huge_app
 BOARD     = esp32:esp32:esp32s2:CDCOnBoot=cdc,UploadMode=cdc,PSRAM=enabled
 OPTIONS   = --build-property upload.maximum_size=4128768 --build-property compiler.cpp.extra_flags='-DGIT_REV="$(GITREV)" -DVERSION_STRING="$(REV)"' --build-property compiler.optimization_flags=-O2 --libraries ckt-defect/menu/
-PORT      = /dev/ttyACM0
+PORT     ?= /dev/ttyACM0
 
 ARDUINO   = arduino-cli
 BUILD_DIR = ./build
